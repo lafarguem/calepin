@@ -1,12 +1,12 @@
 use std::mem;
-use std::path::Path;
 
 use parking_lot::Mutex;
 
 use crate::geometry::{Outline, Position, Segment};
 use crate::pen::{Pen, Sample};
-use crate::storage::{StorageError, StrokeStorage};
+use crate::storage::{Database, StorageError};
 use crate::stroke::{Stroke, Strokes};
+use crate::stroke_storage::StrokeStorage;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Tool {
@@ -30,11 +30,9 @@ enum Gesture {
     Erasing { erased: Strokes, position: Position },
 }
 
-#[uniffi::export]
 impl Board {
-    #[uniffi::constructor]
-    pub fn open(folder: &str) -> Result<Self, StorageError> {
-        let storage = StrokeStorage::open(Path::new(folder))?;
+    pub fn open(database: Database, id: &str) -> Result<Self, StorageError> {
+        let storage = StrokeStorage::open(database, id)?;
         let state = State {
             strokes: storage.strokes()?,
             storage,
@@ -44,7 +42,10 @@ impl Board {
             state: Mutex::new(state),
         })
     }
+}
 
+#[uniffi::export]
+impl Board {
     pub fn touch_down(&self, tool: Tool, sample: Sample) -> Vec<Outline> {
         self.state.lock().touch_down(tool, sample)
     }
@@ -163,13 +164,14 @@ mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::storage::open_database;
 
-    struct Notebook {
+    struct Whiteboard {
         folder: TempDir,
         board: Board,
     }
 
-    impl Notebook {
+    impl Whiteboard {
         fn new() -> Self {
             let folder = tempfile::tempdir().unwrap();
             let board = open(&folder);
@@ -177,10 +179,10 @@ mod tests {
         }
 
         fn with_two_vertical_strokes() -> Self {
-            let notebook = Self::new();
-            notebook.drag(Tool::Pen, sample(100.0, 0.0), sample(100.0, 100.0));
-            notebook.drag(Tool::Pen, sample(200.0, 0.0), sample(200.0, 100.0));
-            notebook
+            let whiteboard = Self::new();
+            whiteboard.drag(Tool::Pen, sample(100.0, 0.0), sample(100.0, 100.0));
+            whiteboard.drag(Tool::Pen, sample(200.0, 0.0), sample(200.0, 100.0));
+            whiteboard
         }
 
         fn drag(&self, tool: Tool, from: Sample, to: Sample) -> Vec<Outline> {
@@ -206,7 +208,7 @@ mod tests {
     }
 
     fn open(folder: &TempDir) -> Board {
-        Board::open(folder.path().to_str().unwrap()).unwrap()
+        Board::open(open_database(folder.path()).unwrap(), "board").unwrap()
     }
 
     fn sample(x: f32, y: f32) -> Sample {
@@ -218,80 +220,80 @@ mod tests {
 
     #[test]
     fn finished_stroke_matches_what_was_shown_while_drawing() {
-        let notebook = Notebook::new();
-        let live = notebook.drag(Tool::Pen, sample(0.0, 0.0), sample(50.0, 80.0));
-        assert!(notebook.drawing()[0].starts_with(&live));
+        let whiteboard = Whiteboard::new();
+        let live = whiteboard.drag(Tool::Pen, sample(0.0, 0.0), sample(50.0, 80.0));
+        assert!(whiteboard.drawing()[0].starts_with(&live));
     }
 
     #[test]
     fn reopening_shows_the_same_drawing() {
-        let notebook = Notebook::with_two_vertical_strokes();
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
         let slow_end = Sample {
             time: Duration::from_millis(700),
             ..sample(80.0, 90.0)
         };
-        notebook.drag(Tool::Pen, sample(0.0, 0.0), slow_end);
-        notebook.drag(Tool::Eraser, sample(90.0, 50.0), sample(110.0, 50.0));
-        let before = notebook.drawing();
+        whiteboard.drag(Tool::Pen, sample(0.0, 0.0), slow_end);
+        whiteboard.drag(Tool::Eraser, sample(90.0, 50.0), sample(110.0, 50.0));
+        let before = whiteboard.drawing();
         assert_eq!(before.len(), 2);
-        assert_eq!(notebook.reopened().drawing(), before);
+        assert_eq!(whiteboard.reopened().drawing(), before);
     }
 
     #[test]
     fn undo_and_redo_are_kept_after_reopening() {
-        let notebook = Notebook::with_two_vertical_strokes();
-        let ids = notebook.board.stroke_ids();
-        notebook.board.undo().unwrap();
-        let notebook = notebook.reopened();
-        assert_eq!(notebook.board.stroke_ids(), ids[..1]);
-        notebook.drag(Tool::Eraser, sample(90.0, 50.0), sample(110.0, 50.0));
-        notebook.board.undo().unwrap();
-        notebook.board.redo().unwrap();
-        assert_eq!(notebook.reopened().board.stroke_ids().len(), 0);
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        let ids = whiteboard.board.stroke_ids();
+        whiteboard.board.undo().unwrap();
+        let whiteboard = whiteboard.reopened();
+        assert_eq!(whiteboard.board.stroke_ids(), ids[..1]);
+        whiteboard.drag(Tool::Eraser, sample(90.0, 50.0), sample(110.0, 50.0));
+        whiteboard.board.undo().unwrap();
+        whiteboard.board.redo().unwrap();
+        assert_eq!(whiteboard.reopened().board.stroke_ids().len(), 0);
     }
 
     #[test]
     fn fast_eraser_drag_removes_strokes_between_samples_in_one_undo_step() {
-        let notebook = Notebook::with_two_vertical_strokes();
-        let ids = notebook.board.stroke_ids();
-        notebook.drag(Tool::Eraser, sample(0.0, 50.0), sample(300.0, 50.0));
-        assert_eq!(notebook.board.stroke_ids().len(), 0);
-        notebook.board.undo().unwrap();
-        assert_eq!(notebook.board.stroke_ids(), ids);
-        notebook.board.redo().unwrap();
-        assert_eq!(notebook.board.stroke_ids().len(), 0);
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        let ids = whiteboard.board.stroke_ids();
+        whiteboard.drag(Tool::Eraser, sample(0.0, 50.0), sample(300.0, 50.0));
+        assert_eq!(whiteboard.board.stroke_ids().len(), 0);
+        whiteboard.board.undo().unwrap();
+        assert_eq!(whiteboard.board.stroke_ids(), ids);
+        whiteboard.board.redo().unwrap();
+        assert_eq!(whiteboard.board.stroke_ids().len(), 0);
     }
 
     #[test]
     fn cancelled_gestures_change_nothing() {
-        let notebook = Notebook::with_two_vertical_strokes();
-        let ids = notebook.board.stroke_ids();
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        let ids = whiteboard.board.stroke_ids();
         for tool in [Tool::Pen, Tool::Eraser] {
-            notebook.board.touch_down(tool, sample(100.0, 50.0));
-            notebook.board.touch_cancel();
-            assert_eq!(notebook.board.stroke_ids(), ids);
+            whiteboard.board.touch_down(tool, sample(100.0, 50.0));
+            whiteboard.board.touch_cancel();
+            assert_eq!(whiteboard.board.stroke_ids(), ids);
         }
-        notebook.board.undo().unwrap();
-        assert_eq!(notebook.board.stroke_ids(), ids[..1]);
+        whiteboard.board.undo().unwrap();
+        assert_eq!(whiteboard.board.stroke_ids(), ids[..1]);
     }
 
     #[test]
     fn erasing_nothing_keeps_redo_available() {
-        let notebook = Notebook::with_two_vertical_strokes();
-        let ids = notebook.board.stroke_ids();
-        notebook.board.undo().unwrap();
-        notebook.drag(Tool::Eraser, sample(500.0, 0.0), sample(500.0, 10.0));
-        notebook.board.redo().unwrap();
-        assert_eq!(notebook.board.stroke_ids(), ids);
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        let ids = whiteboard.board.stroke_ids();
+        whiteboard.board.undo().unwrap();
+        whiteboard.drag(Tool::Eraser, sample(500.0, 0.0), sample(500.0, 10.0));
+        whiteboard.board.redo().unwrap();
+        assert_eq!(whiteboard.board.stroke_ids(), ids);
     }
 
     #[test]
     fn drawing_after_undo_discards_redo() {
-        let notebook = Notebook::with_two_vertical_strokes();
-        notebook.board.undo().unwrap();
-        notebook.drag(Tool::Pen, sample(0.0, 0.0), sample(10.0, 0.0));
-        let ids = notebook.board.stroke_ids();
-        notebook.board.redo().unwrap();
-        assert_eq!(notebook.board.stroke_ids(), ids);
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        whiteboard.board.undo().unwrap();
+        whiteboard.drag(Tool::Pen, sample(0.0, 0.0), sample(10.0, 0.0));
+        let ids = whiteboard.board.stroke_ids();
+        whiteboard.board.redo().unwrap();
+        assert_eq!(whiteboard.board.stroke_ids(), ids);
     }
 }

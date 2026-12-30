@@ -10,21 +10,22 @@ import calepin.core.Board
 import calepin.core.Outline
 import calepin.core.Position
 import calepin.core.Sample
-import calepin.core.StorageException
 import calepin.core.Tool
 import calepin.core.viewportIdentity
 import calepin.core.viewportToBoard
 import calepin.core.viewportTransformed
 import java.time.Duration
 
-class BoardState(private val board: Board) {
+class BoardState(
+    private val board: Board,
+    private val reportFailure: (() -> Unit) -> Unit,
+) {
     var tool by mutableStateOf(Tool.PEN)
     var viewport by mutableStateOf(viewportIdentity())
         private set
     var livePath by mutableStateOf(Path(), neverEqualPolicy())
         private set
     val savedPaths = mutableStateMapOf<String, Path>()
-    var saveFailure by mutableStateOf<StorageException?>(null)
 
     init {
         syncSavedPaths()
@@ -58,14 +59,6 @@ class BoardState(private val board: Board) {
 
     fun moveViewport(before: Position, after: Position, zoom: Float) {
         viewport = viewportTransformed(viewport, before, after, zoom)
-    }
-
-    private fun reportFailure(change: () -> Unit) {
-        try {
-            change()
-        } catch (failure: StorageException) {
-            saveFailure = failure
-        }
     }
 
     private fun sample(screen: Position, uptimeMillis: Long) =
