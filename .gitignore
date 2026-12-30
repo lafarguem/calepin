@@ -1,0 +1,11 @@
+/target
+/mac/.build
+/mac/Sources/CalepinCore
+/mac/Sources/CalepinCoreFFI
+/android/.gradle
+/android/.kotlin
+/android/build
+/android/app/build
+/android/local.properties
+.DS_Store
+.idea

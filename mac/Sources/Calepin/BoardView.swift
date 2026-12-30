@@ -1,0 +1,133 @@
+import AppKit
+import CalepinCore
+
+final class BoardView: NSView {
+  var tool = Tool.pen
+
+  private let board = Board()
+  private let content = CALayer()
+  private let liveStroke = CAShapeLayer()
+  private var livePath = CGMutablePath()
+  private var savedStrokes: [UInt64: CAShapeLayer] = [:]
+  private var viewport = viewportIdentity()
+
+  override var isFlipped: Bool { true }
+
+  init() {
+    super.init(frame: .zero)
+    let paper = CALayer()
+    paper.backgroundColor = .white
+    paper.isGeometryFlipped = true
+    content.anchorPoint = .zero
+    content.addSublayer(liveStroke)
+    paper.addSublayer(content)
+    layer = paper
+    wantsLayer = true
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) {
+    nil
+  }
+
+  func undo() {
+    board.undo()
+    showSavedStrokes()
+  }
+
+  func redo() {
+    board.redo()
+    showSavedStrokes()
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    show(board.touchDown(tool: tool, sample: sample(event)))
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    show(board.touchMove(sample: sample(event)))
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    board.touchUp()
+    livePath = CGMutablePath()
+    show([])
+  }
+
+  override func scrollWheel(with event: NSEvent) {
+    let focus = screenPosition(event)
+    let moved = Position(
+      x: focus.x + Float(event.scrollingDeltaX),
+      y: focus.y + Float(event.scrollingDeltaY)
+    )
+    moveViewport(from: focus, to: moved, zoom: 1)
+  }
+
+  override func magnify(with event: NSEvent) {
+    let focus = screenPosition(event)
+    moveViewport(from: focus, to: focus, zoom: Float(1 + event.magnification))
+  }
+
+  private func moveViewport(from before: Position, to after: Position, zoom: Float) {
+    viewport = viewportTransformed(
+      viewport: viewport, focusBefore: before, focusAfter: after, zoom: zoom)
+    withoutAnimation {
+      content.setAffineTransform(
+        CGAffineTransform(
+          a: CGFloat(viewport.scale), b: 0, c: 0, d: CGFloat(viewport.scale),
+          tx: CGFloat(viewport.offset.x), ty: CGFloat(viewport.offset.y)))
+    }
+  }
+
+  private func show(_ outlines: [Outline]) {
+    livePath.add(outlines)
+    withoutAnimation { liveStroke.path = livePath.copy() }
+    showSavedStrokes()
+  }
+
+  private func showSavedStrokes() {
+    let ids = Set(board.strokeIds())
+    withoutAnimation {
+      for (id, stroke) in savedStrokes where !ids.contains(id) {
+        stroke.removeFromSuperlayer()
+        savedStrokes[id] = nil
+      }
+      for id in ids where savedStrokes[id] == nil {
+        let path = CGMutablePath()
+        path.add(board.strokeOutlines(id: id))
+        let stroke = CAShapeLayer()
+        stroke.path = path
+        content.addSublayer(stroke)
+        savedStrokes[id] = stroke
+      }
+    }
+  }
+
+  private func sample(_ event: NSEvent) -> Sample {
+    Sample(
+      position: viewportToBoard(viewport: viewport, screen: screenPosition(event)),
+      time: event.timestamp
+    )
+  }
+
+  private func screenPosition(_ event: NSEvent) -> Position {
+    let point = convert(event.locationInWindow, from: nil)
+    return Position(x: Float(point.x), y: Float(point.y))
+  }
+}
+
+extension CGMutablePath {
+  fileprivate func add(_ outlines: [Outline]) {
+    for outline in outlines {
+      addLines(between: outline.vertices.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })
+      closeSubpath()
+    }
+  }
+}
+
+private func withoutAnimation(_ change: () -> Void) {
+  CATransaction.begin()
+  CATransaction.setDisableActions(true)
+  change()
+  CATransaction.commit()
+}

@@ -1,0 +1,5 @@
+[bindings.swift]
+module_name = "CalepinCore"
+
+[bindings.kotlin]
+package_name = "calepin.core"

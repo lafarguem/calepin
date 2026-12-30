@@ -1,0 +1,9 @@
+{
+  "threshold": 0,
+  "minTokens": 50,
+  "minLines": 5,
+  "reporters": ["console"],
+  "gitignore": true,
+  "format": ["rust", "swift", "kotlin"],
+  "ignore": ["**/target/**", "**/build/**", "**/.build/**"]
+}
