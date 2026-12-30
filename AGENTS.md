@@ -13,7 +13,7 @@ Notes and whiteboards for macOS and Android. `core` holds all logic in Rust; `ma
 
 ## Commands
 
-- `cargo xtask setup` once per clone, to run the checks before every commit
+- `cargo xtask setup` once per clone, to run the checks before every commit and build the Mac app before every push
 - `cargo xtask check` before calling any work done
 - `cargo xtask mac` builds `target/Calepin.app`
 - `cargo xtask android` builds `android/app/build/outputs/apk/debug/app-debug.apk`
