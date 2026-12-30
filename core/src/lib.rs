@@ -1,5 +1,6 @@
 mod board;
 mod geometry;
+mod markdown;
 mod note;
 mod notebook;
 mod pen;
@@ -10,6 +11,7 @@ mod viewport;
 
 pub use board::{Board, Tool};
 pub use geometry::{Outline, Position};
+pub use markdown::{MarkdownSpan, MarkdownStyle, markdown_spans};
 pub use note::Note;
 pub use notebook::{Notebook, Page, PageKind};
 pub use pen::Sample;

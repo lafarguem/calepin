@@ -16,6 +16,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import calepin.core.Note
 
@@ -25,6 +27,7 @@ fun NoteScreen(note: Note, save: (String) -> Unit) {
     LaunchedEffect(field) {
         snapshotFlow { field.text.toString() }.collect(save)
     }
+    val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
         BasicTextField(
             state = field,
@@ -33,7 +36,12 @@ fun NoteScreen(note: Note, save: (String) -> Unit) {
                 .heightIn(min = maxHeight)
                 .fillMaxWidth()
                 .padding(start = 16.dp, top = UNTOUCHABLE_TOP, end = 16.dp, bottom = 16.dp),
-            textStyle = MaterialTheme.typography.bodyLarge,
+            textStyle = MaterialTheme.typography.bodyLarge.copy(
+                color = colors.onSurface,
+                lineHeight = TextUnit.Unspecified,
+            ),
+            cursorBrush = SolidColor(colors.primary),
+            outputTransformation = remember(colors) { MarkdownStyling(colors) },
         )
     }
 }

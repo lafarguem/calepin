@@ -5,6 +5,7 @@ final class BoardView: NSView {
   var tool = Tool.pen
 
   private let board: Board
+  private let paper = CALayer()
   private let content = CALayer()
   private let liveStroke = CAShapeLayer()
   private var livePath = CGMutablePath()
@@ -16,8 +17,6 @@ final class BoardView: NSView {
   init(board: Board) {
     self.board = board
     super.init(frame: .zero)
-    let paper = CALayer()
-    paper.backgroundColor = .white
     paper.isGeometryFlipped = true
     content.anchorPoint = .zero
     content.addSublayer(liveStroke)
@@ -25,11 +24,17 @@ final class BoardView: NSView {
     layer = paper
     wantsLayer = true
     showSavedStrokes()
+    applyColors()
   }
 
   @available(*, unavailable)
   required init?(coder: NSCoder) {
     nil
+  }
+
+  override func viewDidChangeEffectiveAppearance() {
+    super.viewDidChangeEffectiveAppearance()
+    applyColors()
   }
 
   func undo() {
@@ -99,8 +104,20 @@ final class BoardView: NSView {
         path.add(board.strokeOutlines(id: id))
         let stroke = CAShapeLayer()
         stroke.path = path
+        stroke.fillColor = liveStroke.fillColor
         content.addSublayer(stroke)
         savedStrokes[id] = stroke
+      }
+    }
+  }
+
+  private func applyColors() {
+    effectiveAppearance.performAsCurrentDrawingAppearance {
+      withoutAnimation {
+        paper.backgroundColor = NSColor.textBackgroundColor.cgColor
+        for stroke in [liveStroke] + savedStrokes.values {
+          stroke.fillColor = NSColor.textColor.cgColor
+        }
       }
     }
   }

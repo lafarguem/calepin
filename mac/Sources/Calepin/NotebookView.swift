@@ -87,26 +87,6 @@ struct NotebookView: View {
   }
 }
 
-private struct NoteEditor: View {
-  let note: Note
-  @State private var text: String
-
-  init(note: Note) {
-    self.note = note
-    _text = State(initialValue: note.text())
-  }
-
-  var body: some View {
-    TextEditor(text: $text)
-      .font(.system(size: 15))
-      .padding(12)
-      .background(Color(nsColor: .textBackgroundColor))
-      .onChange(of: text) {
-        alertOnFailure { try note.setText(newText: text) }
-      }
-  }
-}
-
 private struct BoardCanvas: NSViewRepresentable {
   let boardView: BoardView
   let tool: Tool
