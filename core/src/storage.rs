@@ -1,13 +1,15 @@
 use std::fs;
 use std::path::Path;
+use std::sync::Arc;
 
-use loro::{ExportMode, LoroDoc, LoroMap, LoroValue, UndoManager, ValueOrContainer, VersionVector};
-use rusqlite::Connection;
-use uuid::Uuid;
-
-use crate::stroke::{Stroke, Strokes};
+use loro::{ExportMode, LoroDoc, VersionVector};
+use parking_lot::Mutex;
+use rusqlite::{Connection, params};
 
 const FILE_NAME: &str = "calepin.sqlite";
+const MAX_CHANGES_PER_DOCUMENT: usize = 1000;
+
+pub type Database = Arc<Mutex<Connection>>;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
 #[uniffi(flat_error)]
@@ -20,107 +22,86 @@ pub enum StorageError {
     Contents(#[from] loro::LoroError),
     #[error("The latest changes cannot be prepared for saving: {0}")]
     Changes(#[from] loro::LoroEncodeError),
+    #[error("The latest text cannot be compared with the saved text: {0}")]
+    Text(#[from] loro::UpdateTimeoutError),
     #[error("The notebook contains a damaged stroke")]
     Stroke,
+    #[error("The notebook contains a damaged page")]
+    Page,
 }
 
-pub struct StrokeStorage {
-    database: Connection,
-    document: LoroDoc,
-    undo_manager: UndoManager,
+pub fn open_database(folder: &Path) -> Result<Database, StorageError> {
+    fs::create_dir_all(folder)?;
+    let connection = Connection::open(folder.join(FILE_NAME))?;
+    connection.pragma_update(None, "journal_mode", "WAL")?;
+    connection.pragma_update(None, "synchronous", "NORMAL")?;
+    connection.execute_batch(
+        "CREATE TABLE IF NOT EXISTS changes (
+            sequence INTEGER PRIMARY KEY,
+            document TEXT NOT NULL,
+            bytes BLOB NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS changes_by_document ON changes (document, sequence);",
+    )?;
+    Ok(Arc::new(Mutex::new(connection)))
+}
+
+pub struct SavedDocument {
+    pub document: LoroDoc,
+    database: Database,
+    id: String,
     saved_version: VersionVector,
 }
 
-impl StrokeStorage {
-    pub fn open(folder: &Path) -> Result<Self, StorageError> {
-        fs::create_dir_all(folder)?;
-        let database = Connection::open(folder.join(FILE_NAME))?;
-        database.pragma_update(None, "journal_mode", "WAL")?;
-        database.pragma_update(None, "synchronous", "NORMAL")?;
-        database.execute(
-            "CREATE TABLE IF NOT EXISTS whiteboard_changes (
-                sequence INTEGER PRIMARY KEY,
-                bytes BLOB NOT NULL
-            )",
-            [],
-        )?;
+impl SavedDocument {
+    pub fn open(database: Database, id: &str) -> Result<Self, StorageError> {
         let changes = database
-            .prepare("SELECT bytes FROM whiteboard_changes ORDER BY sequence")?
-            .query_map([], |row| row.get(0))?
+            .lock()
+            .prepare("SELECT bytes FROM changes WHERE document = ?1 ORDER BY sequence")?
+            .query_map([id], |row| row.get(0))?
             .collect::<Result<Vec<Vec<u8>>, _>>()?;
         let document = LoroDoc::new();
         document.import_batch(&changes)?;
-        Ok(Self {
-            database,
-            undo_manager: UndoManager::new(&document),
+        let saved = Self {
             saved_version: document.oplog_vv(),
             document,
-        })
-    }
-
-    pub fn strokes(&self) -> Result<Strokes, StorageError> {
-        let mut strokes = Ok(Strokes::new());
-        self.stroke_map().for_each(|id, value| {
-            if let Ok(found) = &mut strokes {
-                match decoded(&value) {
-                    Some(stroke) => {
-                        found.insert(id.to_owned(), stroke);
-                    }
-                    None => strokes = Err(StorageError::Stroke),
-                }
-            }
-        });
-        strokes
-    }
-
-    pub fn add(&self, stroke: &Stroke) -> Result<String, StorageError> {
-        let id = Uuid::now_v7().to_string();
-        self.stroke_map().insert(&id, stroke.to_bytes())?;
-        self.document.commit();
-        Ok(id)
-    }
-
-    pub fn remove<'a>(&self, ids: impl Iterator<Item = &'a String>) -> Result<(), StorageError> {
-        for id in ids {
-            self.stroke_map().delete(id)?;
+            database,
+            id: id.to_owned(),
+        };
+        if changes.len() > MAX_CHANGES_PER_DOCUMENT {
+            saved.merge_changes()?;
         }
-        self.document.commit();
-        Ok(())
-    }
-
-    pub fn undo(&mut self) -> Result<(), StorageError> {
-        self.undo_manager.undo()?;
-        Ok(())
-    }
-
-    pub fn redo(&mut self) -> Result<(), StorageError> {
-        self.undo_manager.redo()?;
-        Ok(())
+        Ok(saved)
     }
 
     pub fn save(&mut self) -> Result<(), StorageError> {
+        self.document.commit();
         let version = self.document.oplog_vv();
         if version != self.saved_version {
             let changes = self
                 .document
                 .export(ExportMode::updates(&self.saved_version))?;
-            self.database.execute(
-                "INSERT INTO whiteboard_changes (bytes) VALUES (?1)",
-                [changes],
-            )?;
+            insert_changes(&self.database.lock(), &self.id, &changes)?;
             self.saved_version = version;
         }
         Ok(())
     }
 
-    fn stroke_map(&self) -> LoroMap {
-        self.document.get_map("strokes")
+    fn merge_changes(&self) -> Result<(), StorageError> {
+        let changes = self.document.export(ExportMode::all_updates())?;
+        let mut database = self.database.lock();
+        let transaction = database.transaction()?;
+        transaction.execute("DELETE FROM changes WHERE document = ?1", [&self.id])?;
+        insert_changes(&transaction, &self.id, &changes)?;
+        transaction.commit()?;
+        Ok(())
     }
 }
 
-fn decoded(value: &ValueOrContainer) -> Option<Stroke> {
-    match value {
-        ValueOrContainer::Value(LoroValue::Binary(bytes)) => Stroke::from_bytes(bytes),
-        _ => None,
-    }
+fn insert_changes(connection: &Connection, id: &str, changes: &[u8]) -> Result<(), StorageError> {
+    connection.execute(
+        "INSERT INTO changes (document, bytes) VALUES (?1, ?2)",
+        params![id, changes],
+    )?;
+    Ok(())
 }

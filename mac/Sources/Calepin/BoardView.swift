@@ -13,8 +13,8 @@ final class BoardView: NSView {
 
   override var isFlipped: Bool { true }
 
-  init(folder: URL) throws {
-    board = try Board.open(folder: folder.path)
+  init(board: Board) {
+    self.board = board
     super.init(frame: .zero)
     let paper = CALayer()
     paper.backgroundColor = .white
@@ -124,14 +124,6 @@ extension CGMutablePath {
       addLines(between: outline.vertices.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })
       closeSubpath()
     }
-  }
-}
-
-private func alertOnFailure(_ change: () throws -> Void) {
-  do {
-    try change()
-  } catch {
-    NSAlert(error: error).runModal()
   }
 }
 
