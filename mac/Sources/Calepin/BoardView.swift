@@ -4,16 +4,17 @@ import CalepinCore
 final class BoardView: NSView {
   var tool = Tool.pen
 
-  private let board = Board()
+  private let board: Board
   private let content = CALayer()
   private let liveStroke = CAShapeLayer()
   private var livePath = CGMutablePath()
-  private var savedStrokes: [UInt64: CAShapeLayer] = [:]
+  private var savedStrokes: [String: CAShapeLayer] = [:]
   private var viewport = viewportIdentity()
 
   override var isFlipped: Bool { true }
 
-  init() {
+  init(folder: URL) throws {
+    board = try Board.open(folder: folder.path)
     super.init(frame: .zero)
     let paper = CALayer()
     paper.backgroundColor = .white
@@ -23,6 +24,7 @@ final class BoardView: NSView {
     paper.addSublayer(content)
     layer = paper
     wantsLayer = true
+    showSavedStrokes()
   }
 
   @available(*, unavailable)
@@ -31,12 +33,12 @@ final class BoardView: NSView {
   }
 
   func undo() {
-    board.undo()
+    alertOnFailure(board.undo)
     showSavedStrokes()
   }
 
   func redo() {
-    board.redo()
+    alertOnFailure(board.redo)
     showSavedStrokes()
   }
 
@@ -49,7 +51,7 @@ final class BoardView: NSView {
   }
 
   override func mouseUp(with event: NSEvent) {
-    board.touchUp()
+    alertOnFailure(board.touchUp)
     livePath = CGMutablePath()
     show([])
   }
@@ -122,6 +124,14 @@ extension CGMutablePath {
       addLines(between: outline.vertices.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })
       closeSubpath()
     }
+  }
+}
+
+private func alertOnFailure(_ change: () throws -> Void) {
+  do {
+    try change()
+  } catch {
+    NSAlert(error: error).runModal()
   }
 }
 

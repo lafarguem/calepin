@@ -9,7 +9,7 @@ const RADIUS_EASING: f32 = 0.25;
 const MIN_SAMPLE_DISTANCE: f32 = 1.0;
 const CURVE_STEPS: u8 = 6;
 
-#[derive(Clone, Copy, Debug, uniffi::Record)]
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
 pub struct Sample {
     pub position: Position,
     pub time: Duration,

@@ -5,7 +5,11 @@ use crate::shell::run;
 const BUNDLE: &str = "target/Calepin.app/Contents";
 
 pub fn build_mac() -> Result<()> {
-    run(".", "cargo build --release --locked -p calepin-core")?;
+    run(
+        ".",
+        "MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw mac/Info.plist) \
+         cargo build --release --locked -p calepin-core",
+    )?;
     generate_bindings("swift", "mac/Sources/CalepinCore")?;
     run(
         "mac/Sources",

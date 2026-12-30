@@ -2,7 +2,7 @@
 
 A small notebook for macOS and Android: type, sketch, and link whiteboards.
 
-Current state: a whiteboard to test how drawing feels. Nothing is saved yet.
+Current state: one whiteboard, saved on the device.
 
 | | Android | Mac |
 |---|---|---|

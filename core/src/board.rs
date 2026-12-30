@@ -1,14 +1,12 @@
 use std::mem;
-use std::sync::Arc;
+use std::path::Path;
 
 use parking_lot::Mutex;
 
 use crate::geometry::{Outline, Position, Segment};
-use crate::pen::{MAX_RADIUS, Pen, Sample};
-
-const ERASER_RADIUS: f32 = 10.0;
-
-type Strokes = Vec<Arc<Stroke>>;
+use crate::pen::{Pen, Sample};
+use crate::storage::{StorageError, StrokeStorage};
+use crate::stroke::{Stroke, Strokes};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Tool {
@@ -16,42 +14,35 @@ pub enum Tool {
     Eraser,
 }
 
-#[derive(Default, uniffi::Object)]
+#[derive(uniffi::Object)]
 pub struct Board {
     state: Mutex<State>,
 }
 
-#[derive(Default)]
 struct State {
+    storage: StrokeStorage,
     strokes: Strokes,
-    undo_stack: Vec<Strokes>,
-    redo_stack: Vec<Strokes>,
     gesture: Option<Gesture>,
-    next_stroke_id: u64,
-}
-
-struct Stroke {
-    id: u64,
-    first_sample: Sample,
-    next_samples: Vec<Sample>,
 }
 
 enum Gesture {
-    Drawing {
-        pen: Pen,
-        stroke: Stroke,
-    },
-    Erasing {
-        strokes_before: Strokes,
-        position: Position,
-    },
+    Drawing { pen: Pen, stroke: Stroke },
+    Erasing { erased: Strokes, position: Position },
 }
 
 #[uniffi::export]
 impl Board {
     #[uniffi::constructor]
-    pub fn new() -> Self {
-        Self::default()
+    pub fn open(folder: &str) -> Result<Self, StorageError> {
+        let storage = StrokeStorage::open(Path::new(folder))?;
+        let state = State {
+            strokes: storage.strokes()?,
+            storage,
+            gesture: None,
+        };
+        Ok(Self {
+            state: Mutex::new(state),
+        })
     }
 
     pub fn touch_down(&self, tool: Tool, sample: Sample) -> Vec<Outline> {
@@ -62,41 +53,32 @@ impl Board {
         self.state.lock().touch_move(sample)
     }
 
-    pub fn touch_up(&self) {
-        self.state.lock().touch_up();
+    pub fn touch_up(&self) -> Result<(), StorageError> {
+        self.state.lock().touch_up()
     }
 
     pub fn touch_cancel(&self) {
         self.state.lock().touch_cancel();
     }
 
-    pub fn undo(&self) {
-        let state = &mut *self.state.lock();
-        travel(
-            &mut state.strokes,
-            &mut state.undo_stack,
-            &mut state.redo_stack,
-        );
+    pub fn undo(&self) -> Result<(), StorageError> {
+        self.state.lock().travel(StrokeStorage::undo)
     }
 
-    pub fn redo(&self) {
-        let state = &mut *self.state.lock();
-        travel(
-            &mut state.strokes,
-            &mut state.redo_stack,
-            &mut state.undo_stack,
-        );
+    pub fn redo(&self) -> Result<(), StorageError> {
+        self.state.lock().travel(StrokeStorage::redo)
     }
 
-    pub fn stroke_ids(&self) -> Vec<u64> {
+    pub fn stroke_ids(&self) -> Vec<String> {
+        self.state.lock().strokes.keys().cloned().collect()
+    }
+
+    pub fn stroke_outlines(&self, id: &str) -> Vec<Outline> {
         let state = self.state.lock();
-        state.strokes.iter().map(|stroke| stroke.id).collect()
-    }
-
-    pub fn stroke_outlines(&self, id: u64) -> Vec<Outline> {
-        let state = self.state.lock();
-        let stroke = state.strokes.iter().find(|stroke| stroke.id == id);
-        stroke.map_or_else(Vec::new, |stroke| stroke.outlines())
+        state
+            .strokes
+            .get(id)
+            .map_or_else(Vec::new, Stroke::outlines)
     }
 }
 
@@ -107,17 +89,15 @@ impl State {
             Tool::Pen => {
                 let (pen, outline) = Pen::press(sample);
                 let stroke = Stroke {
-                    id: self.next_stroke_id,
                     first_sample: sample,
                     next_samples: Vec::new(),
                 };
-                self.next_stroke_id += 1;
                 self.gesture = Some(Gesture::Drawing { pen, stroke });
                 vec![outline]
             }
             Tool::Eraser => {
                 self.gesture = Some(Gesture::Erasing {
-                    strokes_before: self.strokes.clone(),
+                    erased: Strokes::new(),
                     position: sample.position,
                 });
                 self.touch_move(sample)
@@ -131,74 +111,48 @@ impl State {
                 stroke.next_samples.push(sample);
                 pen.advance(sample)
             }
-            Some(Gesture::Erasing { position, .. }) => {
+            Some(Gesture::Erasing { erased, position }) => {
                 let start = mem::replace(position, sample.position);
                 let eraser = Segment {
                     start,
                     end: sample.position,
                 };
-                self.strokes.retain(|stroke| !stroke.touches(eraser));
+                erased.extend(
+                    self.strokes
+                        .extract_if(.., |_, stroke| stroke.touches(eraser)),
+                );
                 Vec::new()
             }
             None => Vec::new(),
         }
     }
 
-    fn touch_up(&mut self) {
+    fn touch_up(&mut self) -> Result<(), StorageError> {
         match self.gesture.take() {
             Some(Gesture::Drawing { stroke, .. }) => {
-                let strokes_before = self.strokes.clone();
-                self.strokes.push(Arc::new(stroke));
-                self.record(strokes_before);
+                let id = self.storage.add(&stroke)?;
+                self.strokes.insert(id, stroke);
             }
-            Some(Gesture::Erasing { strokes_before, .. })
-                if strokes_before.len() != self.strokes.len() =>
-            {
-                self.record(strokes_before);
-            }
-            Some(Gesture::Erasing { .. }) | None => {}
+            Some(Gesture::Erasing { erased, .. }) => self.storage.remove(erased.keys())?,
+            None => {}
         }
+        self.storage.save()
     }
 
     fn touch_cancel(&mut self) {
-        if let Some(Gesture::Erasing { strokes_before, .. }) = self.gesture.take() {
-            self.strokes = strokes_before;
+        if let Some(Gesture::Erasing { mut erased, .. }) = self.gesture.take() {
+            self.strokes.append(&mut erased);
         }
     }
 
-    fn record(&mut self, strokes_before: Strokes) {
-        self.undo_stack.push(strokes_before);
-        self.redo_stack.clear();
-    }
-}
-
-impl Stroke {
-    fn outlines(&self) -> Vec<Outline> {
-        let (mut pen, first_outline) = Pen::press(self.first_sample);
-        let mut outlines = vec![first_outline];
-        for sample in &self.next_samples {
-            outlines.extend(pen.advance(*sample));
-        }
-        outlines.push(pen.lift());
-        outlines
-    }
-
-    fn touches(&self, eraser: Segment) -> bool {
-        let mut start = self.first_sample.position;
-        let dot = Segment { start, end: start };
-        let lines = self.next_samples.iter().map(|sample| Segment {
-            start: mem::replace(&mut start, sample.position),
-            end: sample.position,
-        });
-        std::iter::once(dot)
-            .chain(lines)
-            .any(|line| line.distance(eraser) <= ERASER_RADIUS + MAX_RADIUS)
-    }
-}
-
-fn travel(current: &mut Strokes, from: &mut Vec<Strokes>, to: &mut Vec<Strokes>) {
-    if let Some(target) = from.pop() {
-        to.push(mem::replace(current, target));
+    fn travel(
+        &mut self,
+        step: fn(&mut StrokeStorage) -> Result<(), StorageError>,
+    ) -> Result<(), StorageError> {
+        self.touch_cancel();
+        step(&mut self.storage)?;
+        self.strokes = self.storage.strokes()?;
+        self.storage.save()
     }
 }
 
@@ -206,7 +160,54 @@ fn travel(current: &mut Strokes, from: &mut Vec<Strokes>, to: &mut Vec<Strokes>)
 mod tests {
     use std::time::Duration;
 
+    use tempfile::TempDir;
+
     use super::*;
+
+    struct Notebook {
+        folder: TempDir,
+        board: Board,
+    }
+
+    impl Notebook {
+        fn new() -> Self {
+            let folder = tempfile::tempdir().unwrap();
+            let board = open(&folder);
+            Self { folder, board }
+        }
+
+        fn with_two_vertical_strokes() -> Self {
+            let notebook = Self::new();
+            notebook.drag(Tool::Pen, sample(100.0, 0.0), sample(100.0, 100.0));
+            notebook.drag(Tool::Pen, sample(200.0, 0.0), sample(200.0, 100.0));
+            notebook
+        }
+
+        fn drag(&self, tool: Tool, from: Sample, to: Sample) -> Vec<Outline> {
+            let mut outlines = self.board.touch_down(tool, from);
+            outlines.extend(self.board.touch_move(to));
+            self.board.touch_up().unwrap();
+            outlines
+        }
+
+        fn reopened(self) -> Self {
+            let Self { folder, board } = self;
+            drop(board);
+            let board = open(&folder);
+            Self { folder, board }
+        }
+
+        fn drawing(&self) -> Vec<Vec<Outline>> {
+            let ids = self.board.stroke_ids();
+            ids.iter()
+                .map(|id| self.board.stroke_outlines(id))
+                .collect()
+        }
+    }
+
+    fn open(folder: &TempDir) -> Board {
+        Board::open(folder.path().to_str().unwrap()).unwrap()
+    }
 
     fn sample(x: f32, y: f32) -> Sample {
         Sample {
@@ -215,70 +216,82 @@ mod tests {
         }
     }
 
-    fn drag(board: &Board, tool: Tool, from: Sample, to: Sample) -> Vec<Outline> {
-        let mut outlines = board.touch_down(tool, from);
-        outlines.extend(board.touch_move(to));
-        board.touch_up();
-        outlines
-    }
-
-    fn board_with_two_vertical_strokes() -> Board {
-        let board = Board::new();
-        drag(&board, Tool::Pen, sample(100.0, 0.0), sample(100.0, 100.0));
-        drag(&board, Tool::Pen, sample(200.0, 0.0), sample(200.0, 100.0));
-        board
+    #[test]
+    fn finished_stroke_matches_what_was_shown_while_drawing() {
+        let notebook = Notebook::new();
+        let live = notebook.drag(Tool::Pen, sample(0.0, 0.0), sample(50.0, 80.0));
+        assert!(notebook.drawing()[0].starts_with(&live));
     }
 
     #[test]
-    fn saved_stroke_matches_what_was_shown_while_drawing() {
-        let board = Board::new();
-        let live = drag(&board, Tool::Pen, sample(0.0, 0.0), sample(50.0, 80.0));
-        assert!(board.stroke_outlines(0).starts_with(&live));
+    fn reopening_shows_the_same_drawing() {
+        let notebook = Notebook::with_two_vertical_strokes();
+        let slow_end = Sample {
+            time: Duration::from_millis(700),
+            ..sample(80.0, 90.0)
+        };
+        notebook.drag(Tool::Pen, sample(0.0, 0.0), slow_end);
+        notebook.drag(Tool::Eraser, sample(90.0, 50.0), sample(110.0, 50.0));
+        let before = notebook.drawing();
+        assert_eq!(before.len(), 2);
+        assert_eq!(notebook.reopened().drawing(), before);
+    }
+
+    #[test]
+    fn undo_and_redo_are_kept_after_reopening() {
+        let notebook = Notebook::with_two_vertical_strokes();
+        let ids = notebook.board.stroke_ids();
+        notebook.board.undo().unwrap();
+        let notebook = notebook.reopened();
+        assert_eq!(notebook.board.stroke_ids(), ids[..1]);
+        notebook.drag(Tool::Eraser, sample(90.0, 50.0), sample(110.0, 50.0));
+        notebook.board.undo().unwrap();
+        notebook.board.redo().unwrap();
+        assert_eq!(notebook.reopened().board.stroke_ids().len(), 0);
     }
 
     #[test]
     fn fast_eraser_drag_removes_strokes_between_samples_in_one_undo_step() {
-        let board = board_with_two_vertical_strokes();
-        drag(&board, Tool::Eraser, sample(0.0, 50.0), sample(300.0, 50.0));
-        assert_eq!(board.stroke_ids().len(), 0);
-        board.undo();
-        assert_eq!(board.stroke_ids(), [0, 1]);
-        board.redo();
-        assert_eq!(board.stroke_ids().len(), 0);
+        let notebook = Notebook::with_two_vertical_strokes();
+        let ids = notebook.board.stroke_ids();
+        notebook.drag(Tool::Eraser, sample(0.0, 50.0), sample(300.0, 50.0));
+        assert_eq!(notebook.board.stroke_ids().len(), 0);
+        notebook.board.undo().unwrap();
+        assert_eq!(notebook.board.stroke_ids(), ids);
+        notebook.board.redo().unwrap();
+        assert_eq!(notebook.board.stroke_ids().len(), 0);
     }
 
     #[test]
     fn cancelled_gestures_change_nothing() {
-        let board = board_with_two_vertical_strokes();
+        let notebook = Notebook::with_two_vertical_strokes();
+        let ids = notebook.board.stroke_ids();
         for tool in [Tool::Pen, Tool::Eraser] {
-            board.touch_down(tool, sample(100.0, 50.0));
-            board.touch_cancel();
-            assert_eq!(board.stroke_ids(), [0, 1]);
+            notebook.board.touch_down(tool, sample(100.0, 50.0));
+            notebook.board.touch_cancel();
+            assert_eq!(notebook.board.stroke_ids(), ids);
         }
-        board.undo();
-        assert_eq!(board.stroke_ids(), [0]);
+        notebook.board.undo().unwrap();
+        assert_eq!(notebook.board.stroke_ids(), ids[..1]);
     }
 
     #[test]
     fn erasing_nothing_keeps_redo_available() {
-        let board = board_with_two_vertical_strokes();
-        board.undo();
-        drag(
-            &board,
-            Tool::Eraser,
-            sample(500.0, 0.0),
-            sample(500.0, 10.0),
-        );
-        board.redo();
-        assert_eq!(board.stroke_ids(), [0, 1]);
+        let notebook = Notebook::with_two_vertical_strokes();
+        let ids = notebook.board.stroke_ids();
+        notebook.board.undo().unwrap();
+        notebook.drag(Tool::Eraser, sample(500.0, 0.0), sample(500.0, 10.0));
+        notebook.board.redo().unwrap();
+        assert_eq!(notebook.board.stroke_ids(), ids);
     }
 
     #[test]
     fn drawing_after_undo_discards_redo() {
-        let board = board_with_two_vertical_strokes();
-        board.undo();
-        drag(&board, Tool::Pen, sample(0.0, 0.0), sample(10.0, 0.0));
-        board.redo();
-        assert_eq!(board.stroke_ids(), [0, 2]);
+        let notebook = Notebook::with_two_vertical_strokes();
+        notebook.board.undo().unwrap();
+        notebook.drag(Tool::Pen, sample(0.0, 0.0), sample(10.0, 0.0));
+        let ids = notebook.board.stroke_ids();
+        notebook.board.redo().unwrap();
+        assert_eq!(notebook.board.stroke_ids(), ids);
     }
 }
