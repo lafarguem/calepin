@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -16,19 +17,20 @@ import calepin.core.Viewport
 
 @Composable
 fun BoardCanvas(state: BoardState) {
+    val ink = MaterialTheme.colorScheme.onSurface
     Box(
         Modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(MaterialTheme.colorScheme.surface)
             .pointerInput(state) { detectBoardGestures(state) },
     ) {
-        PathsCanvas({ state.viewport }, { state.savedPaths.values })
-        PathsCanvas({ state.viewport }, { listOf(state.livePath) })
+        PathsCanvas(ink, { state.viewport }, { state.savedPaths.values })
+        PathsCanvas(ink, { state.viewport }, { listOf(state.livePath) })
     }
 }
 
 @Composable
-private fun PathsCanvas(viewport: () -> Viewport, paths: () -> Collection<Path>) {
+private fun PathsCanvas(ink: Color, viewport: () -> Viewport, paths: () -> Collection<Path>) {
     Canvas(Modifier.fillMaxSize().graphicsLayer()) {
         val pixelsPerDp = density
         val (zoom, offset) = viewport()
@@ -37,7 +39,7 @@ private fun PathsCanvas(viewport: () -> Viewport, paths: () -> Collection<Path>)
             translate(offset.x, offset.y)
             scale(zoom, zoom, Offset.Zero)
         }) {
-            paths().forEach { drawPath(it, Color.Black) }
+            paths().forEach { drawPath(it, ink) }
         }
     }
 }

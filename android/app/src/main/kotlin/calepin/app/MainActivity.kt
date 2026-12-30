@@ -4,7 +4,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
@@ -16,13 +15,14 @@ import calepin.core.Notebook
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         val state = runCatching { NotebookState(Notebook.open(filesDir.path)) }
         setContent {
-            state.fold(
-                onSuccess = { NotebookScreen(it) },
-                onFailure = { Text(it.message.orEmpty(), Modifier.safeDrawingPadding()) },
-            )
+            CalepinTheme {
+                state.fold(
+                    onSuccess = { NotebookScreen(it) },
+                    onFailure = { Text(it.message.orEmpty(), Modifier.safeDrawingPadding()) },
+                )
+            }
         }
     }
 }

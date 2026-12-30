@@ -2,7 +2,7 @@
 
 A small notebook for macOS and Android: type, sketch, and link whiteboards.
 
-Current state: named notes and whiteboards, saved on the device. Notes are plain text for now.
+Current state: named notes and whiteboards, saved on the device. Notes are Markdown, styled as you type.
 
 | | Android | Mac |
 |---|---|---|
