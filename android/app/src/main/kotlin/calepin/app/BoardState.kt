@@ -10,21 +10,25 @@ import calepin.core.Board
 import calepin.core.Outline
 import calepin.core.Position
 import calepin.core.Sample
+import calepin.core.StorageException
 import calepin.core.Tool
 import calepin.core.viewportIdentity
 import calepin.core.viewportToBoard
 import calepin.core.viewportTransformed
 import java.time.Duration
 
-class BoardState {
+class BoardState(private val board: Board) {
     var tool by mutableStateOf(Tool.PEN)
     var viewport by mutableStateOf(viewportIdentity())
         private set
     var livePath by mutableStateOf(Path(), neverEqualPolicy())
         private set
-    val savedPaths = mutableStateMapOf<ULong, Path>()
+    val savedPaths = mutableStateMapOf<String, Path>()
+    var saveFailure by mutableStateOf<StorageException?>(null)
 
-    private val board = Board()
+    init {
+        syncSavedPaths()
+    }
 
     fun touchDown(screen: Position, uptimeMillis: Long) =
         show(board.touchDown(tool, sample(screen, uptimeMillis)))
@@ -33,7 +37,7 @@ class BoardState {
         show(board.touchMove(sample(screen, uptimeMillis)))
 
     fun touchUp() {
-        board.touchUp()
+        reportFailure(board::touchUp)
         clearLivePath()
     }
 
@@ -43,17 +47,25 @@ class BoardState {
     }
 
     fun undo() {
-        board.undo()
+        reportFailure(board::undo)
         syncSavedPaths()
     }
 
     fun redo() {
-        board.redo()
+        reportFailure(board::redo)
         syncSavedPaths()
     }
 
     fun moveViewport(before: Position, after: Position, zoom: Float) {
         viewport = viewportTransformed(viewport, before, after, zoom)
+    }
+
+    private fun reportFailure(change: () -> Unit) {
+        try {
+            change()
+        } catch (failure: StorageException) {
+            saveFailure = failure
+        }
     }
 
     private fun sample(screen: Position, uptimeMillis: Long) =
