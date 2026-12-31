@@ -36,10 +36,15 @@ struct NotebookView: View {
     switch state.openedPage {
     case .note(let note):
       NotePage(state: state, name: state.selectedPage?.name ?? "", note: note)
-        .overlay(alignment: .bottom) {
-          if state.activeSketch != nil {
-            BoardTools(state: state).padding(.bottom, 28)
+        .overlay(alignment: .bottomTrailing) {
+          Group {
+            if state.isPenOn {
+              BoardTools(state: state, isInNote: true)
+            } else {
+              PenSwitch(state: state).padding(4)
+            }
           }
+          .padding(EdgeInsets(top: 0, leading: 0, bottom: 28, trailing: 20))
         }
     case .whiteboard(let boardView):
       BoardCanvas(boardView: boardView, tool: state.tool)
@@ -56,6 +61,7 @@ struct NotebookView: View {
 
 private struct BoardTools: View {
   @Bindable var state: NotebookState
+  var isInNote = false
 
   var body: some View {
     HStack(spacing: 4) {
@@ -63,6 +69,9 @@ private struct BoardTools: View {
       button("Eraser", .eraser, isActive: state.tool == .eraser) { state.tool = .eraser }
       button("Undo", .undo, isActive: false, action: state.undo)
       button("Redo", .redo, isActive: false, action: state.redo)
+      if isInNote {
+        PenSwitch(state: state)
+      }
     }
     .padding(4)
     .floating(in: Capsule())
@@ -81,6 +90,25 @@ private struct BoardTools: View {
     .buttonStyle(.plain)
     .accessibilityLabel(label)
     .help(label)
+  }
+}
+
+private struct PenSwitch: View {
+  let state: NotebookState
+
+  var body: some View {
+    Button {
+      state.isPenOn.toggle()
+    } label: {
+      IconView(icon: .sketch, size: 26)
+        .foregroundStyle(Color(nsColor: state.isPenOn ? .page : .faint))
+        .frame(width: 64, height: 52)
+        .background(Color(nsColor: state.isPenOn ? .ink : .clear), in: Capsule())
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(state.isPenOn ? "Stop drawing" : "Draw")
+    .help(state.isPenOn ? "Stop drawing" : "Draw")
   }
 }
 

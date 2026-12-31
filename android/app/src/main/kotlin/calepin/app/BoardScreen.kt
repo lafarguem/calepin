@@ -33,7 +33,10 @@ fun BoardScreen(state: BoardState) {
                 .pointerInput(state) { detectBoardGestures(state) },
         )
         BoardTools(
-            state,
+            state.tool,
+            { state.tool = it },
+            state::undo,
+            state::redo,
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -43,35 +46,64 @@ fun BoardScreen(state: BoardState) {
 }
 
 @Composable
-fun BoardTools(state: BoardState, modifier: Modifier) {
-    val colours = LocalColours.current
+fun BoardTools(
+    tool: Tool,
+    choose: (Tool) -> Unit,
+    undo: () -> Unit,
+    redo: () -> Unit,
+    modifier: Modifier,
+    lastButton: @Composable () -> Unit = {},
+) {
     Row(
         modifier
-            .floating(CircleShape, colours)
+            .floating(CircleShape, LocalColours.current)
             .padding(4.dp),
         Arrangement.spacedBy(4.dp),
     ) {
-        BoardTool("Pen", ControlIcon.PEN, state.tool == Tool.PEN) { state.tool = Tool.PEN }
-        BoardTool("Eraser", ControlIcon.ERASER, state.tool == Tool.ERASER) {
-            state.tool = Tool.ERASER
-        }
-        BoardTool("Undo", ControlIcon.UNDO, isActive = false, state::undo)
-        BoardTool("Redo", ControlIcon.REDO, isActive = false, state::redo)
+        BoardTool("Pen", ControlIcon.PEN, tool == Tool.PEN) { choose(Tool.PEN) }
+        BoardTool("Eraser", ControlIcon.ERASER, tool == Tool.ERASER) { choose(Tool.ERASER) }
+        BoardTool("Undo", ControlIcon.UNDO, isActive = false, undo)
+        BoardTool("Redo", ControlIcon.REDO, isActive = false, redo)
+        lastButton()
     }
+}
+
+@Composable
+fun PenSwitch(isOn: Boolean, onClick: () -> Unit) {
+    val colours = LocalColours.current
+    ToolButton(
+        if (isOn) "Stop drawing" else "Draw",
+        ControlIcon.SKETCH,
+        if (isOn) colours.page else colours.faint,
+        if (isOn) colours.ink else Color.Transparent,
+        onClick,
+    )
 }
 
 @Composable
 private fun BoardTool(label: String, icon: ControlIcon, isActive: Boolean, onClick: () -> Unit) {
     val colours = LocalColours.current
+    val background = if (isActive) colours.selected else Color.Transparent
+    ToolButton(label, icon, colours.ink, background, onClick)
+}
+
+@Composable
+private fun ToolButton(
+    label: String,
+    icon: ControlIcon,
+    colour: Color,
+    background: Color,
+    onClick: () -> Unit,
+) {
     Box(
         Modifier
-            .size(64.dp, 52.dp)
+            .size(56.dp, 52.dp)
             .clip(CircleShape)
-            .background(if (isActive) colours.selected else Color.Transparent)
+            .background(background)
             .clickable(onClick = onClick)
             .semantics { contentDescription = label },
         Alignment.Center,
     ) {
-        Icon(icon, colours.ink, 26.dp)
+        Icon(icon, colour, 26.dp)
     }
 }

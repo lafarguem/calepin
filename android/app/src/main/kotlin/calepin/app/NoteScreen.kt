@@ -1,6 +1,6 @@
 package calepin.app
 
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -11,9 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
@@ -28,24 +26,20 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import calepin.core.ControlIcon
 import calepin.core.Note
 import calepin.core.linkDraft
 import calepin.core.linkToPageNamed
-import kotlin.math.ceil
 
 private val NOTE_MARGIN = 22.dp
+private val TOOLS_HEIGHT = 76.dp
 
 @Composable
 fun NoteScreen(name: String, note: Note, state: NotebookState) {
@@ -75,11 +69,21 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
             val screenHeight = maxHeight
             val sketchWidth = maxWidth - NOTE_MARGIN * 2
             val focus = LocalFocusManager.current
-            val sketches = remember(field, sketchWidth) {
-                NoteSketches(field, state) { state.openSketch(note, it, sketchWidth) }
-            }
             val rowHeight = with(LocalDensity.current) { textStyle.fontSize.toDp() * 1.5f }
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = NOTE_MARGIN)) {
+            val sketches = remember(field, sketchWidth, rowHeight) {
+                NoteSketches(field, state, rowHeight) { state.openSketch(note, it, sketchWidth) }
+            }
+            BackHandler(enabled = sketches.isPenOn) {
+                sketches.turnPenOff()
+                state.save(note, field.text.toString())
+                state.close()
+            }
+            Column(
+                Modifier
+                    .padding(bottom = if (sketches.isPenOn) TOOLS_HEIGHT else 0.dp)
+                    .verticalScroll(rememberScrollState(), enabled = !sketches.isPenOn)
+                    .padding(horizontal = NOTE_MARGIN),
+            ) {
                 Text(
                     name,
                     Modifier.padding(top = 52.dp, bottom = 14.dp),
@@ -95,27 +99,24 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = screenHeight)
-                            .onFocusChanged { if (it.isFocused) sketches.activate(null) }
                             .then(remember(links, colours) { links.modifier(colours) }),
                         textStyle = textStyle,
                         cursorBrush = SolidColor(colours.ink),
                         onTextLayout = { links.textLayout = it },
-                        outputTransformation = remember(sketches, colours, rowHeight) {
-                            val rowCount = { sketch: String ->
-                                ceil(sketches.board(sketch).sketchHeight / rowHeight).toInt()
-                            }
-                            MarkdownStyling(state.notebook::markdownSpans, rowCount, colours)
+                        outputTransformation = remember(sketches, colours) {
+                            MarkdownStyling(
+                                state.notebook::markdownSpans,
+                                sketches::rowCount,
+                                colours,
+                            )
                         },
                     )
-                    SketchLayer(sketches, { links.textLayout() }) {
-                        focus.clearFocus()
-                        sketches.activate(it)
-                    }
+                    SketchLayer(sketches) { links.textLayout() }
                 }
             }
             SketchControls(sketches) {
                 focus.clearFocus()
-                sketches.add()
+                sketches.turnPenOn()
             }
         }
         LinkSuggestions(field, state)
@@ -123,26 +124,14 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
 }
 
 @Composable
-private fun BoxScope.SketchControls(sketches: NoteSketches, add: () -> Unit) {
-    val active = sketches.active
-    if (active == null) {
-        Box(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 8.dp)
-                .size(48.dp)
-                .clip(CircleShape)
-                .clickable(onClick = add)
-                .semantics { contentDescription = "Add a sketch" },
-            Alignment.Center,
-        ) {
-            Icon(ControlIcon.SKETCH, LocalColours.current.faint, 24.dp)
+private fun BoxScope.SketchControls(sketches: NoteSketches, turnPenOn: () -> Unit) {
+    val corner = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
+    if (sketches.isPenOn) {
+        BoardTools(sketches.tool, { sketches.tool = it }, sketches::undo, sketches::redo, corner) {
+            PenSwitch(isOn = true, sketches::turnPenOff)
         }
     } else {
-        BoardTools(
-            sketches.board(active),
-            Modifier.align(Alignment.BottomCenter).padding(bottom = 8.dp),
-        )
+        Box(corner.padding(4.dp)) { PenSwitch(isOn = false, turnPenOn) }
     }
 }
 
