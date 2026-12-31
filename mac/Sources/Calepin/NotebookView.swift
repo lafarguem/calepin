@@ -1,89 +1,70 @@
 import CalepinCore
 import SwiftUI
 
-private enum Naming {
-  case create(PageKind)
-  case rename(Page)
-
-  var title: String {
-    switch self {
-    case .create(.note): "New note"
-    case .create(.whiteboard): "New whiteboard"
-    case .rename(let page): "Rename “\(page.name)”"
-    }
-  }
-}
-
 struct NotebookView: View {
-  @Bindable var state: NotebookState
-  @State private var naming: Naming?
-  @State private var name = ""
+  let state: NotebookState
 
   var body: some View {
-    NavigationSplitView {
-      List(state.pages, id: \.id, selection: $state.selectedId) { page in
-        Label(page.name, systemImage: page.kind == .note ? "doc.text" : "scribble")
-          .contextMenu {
-            Button("Rename…") { ask(.rename(page), suggestion: page.name) }
-          }
-      }
-      .toolbar {
-        Button("New note", systemImage: "square.and.pencil") {
-          ask(.create(.note), suggestion: "")
-        }
-        .keyboardShortcut("n")
-        Button("New whiteboard", systemImage: "scribble.variable") {
-          ask(.create(.whiteboard), suggestion: "")
-        }
-      }
-      .navigationSplitViewColumnWidth(min: 220, ideal: 240)
-    } detail: {
+    HStack(spacing: 0) {
+      Sidebar(state: state)
       openedPage
         .id(state.selectedId)
-        .navigationTitle(state.pages.first { $0.id == state.selectedId }?.name ?? "Calepin")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(nsColor: .page))
     }
-    .alert(naming?.title ?? "", isPresented: isNaming, presenting: naming) { naming in
-      TextField("Name", text: $name)
-      Button("Save") { save(naming) }
-        .disabled(name.isEmpty)
-      Button("Cancel", role: .cancel) {}
-    }
+    .ignoresSafeArea()
+    .frame(minWidth: 640, minHeight: 400)
+    .navigationTitle(state.selectedPage?.name ?? "Calepin")
   }
 
   @ViewBuilder
   private var openedPage: some View {
     switch state.openedPage {
     case .note(let note):
-      NoteEditor(note: note)
+      NoteEditor(
+        name: state.selectedPage?.name ?? "", note: note, onChange: state.refreshOpenedPreview)
     case .whiteboard(let boardView):
       BoardCanvas(boardView: boardView, tool: state.tool)
-        .toolbar {
-          Picker("Tool", selection: $state.tool) {
-            Text("Pen").tag(Tool.pen)
-            Text("Eraser").tag(Tool.eraser)
-          }
-          .pickerStyle(.segmented)
+        .overlay(alignment: .bottom) {
+          BoardTools(state: state).padding(.bottom, 28)
         }
     case nil:
       Text("Choose or create a page")
-        .foregroundStyle(.secondary)
+        .font(.instrumentSans(size: 16))
+        .foregroundStyle(Color(nsColor: .faint))
     }
   }
+}
 
-  private var isNaming: Binding<Bool> {
-    Binding(get: { naming != nil }, set: { if !$0 { naming = nil } })
-  }
+private struct BoardTools: View {
+  @Bindable var state: NotebookState
 
-  private func ask(_ naming: Naming, suggestion: String) {
-    name = suggestion
-    self.naming = naming
-  }
-
-  private func save(_ naming: Naming) {
-    switch naming {
-    case .create(let kind): state.create(kind: kind, name: name)
-    case .rename(let page): state.rename(page, to: name)
+  var body: some View {
+    HStack(spacing: 4) {
+      button("Pen", .pen, isActive: state.tool == .pen) { state.tool = .pen }
+      button("Eraser", .eraser, isActive: state.tool == .eraser) { state.tool = .eraser }
+      button("Undo", .undo, isActive: false, action: state.undo)
+      button("Redo", .redo, isActive: false, action: state.redo)
     }
+    .padding(4)
+    .background(Color(nsColor: .page), in: Capsule())
+    .overlay(Capsule().stroke(Color(nsColor: .line)))
+    .shadow(color: .black.opacity(0.13), radius: 8, y: 4)
+  }
+
+  private func button(
+    _ label: String, _ icon: ControlIcon, isActive: Bool, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      IconView(icon: icon, size: 26)
+        .foregroundStyle(Color(nsColor: .ink))
+        .frame(width: 64, height: 52)
+        .background(Color(nsColor: isActive ? .selected : .clear), in: Capsule())
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(label)
+    .help(label)
   }
 }
 

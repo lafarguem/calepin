@@ -15,6 +15,8 @@ struct CalepinApp: App {
         Text(error.localizedDescription).padding()
       }
     }
+    .windowStyle(.hiddenTitleBar)
+    .defaultSize(width: 900, height: 580)
     .commands {
       if case .success(let state) = notebook {
         CommandGroup(replacing: .undoRedo) {

@@ -23,8 +23,9 @@ android {
         compose = true
     }
     sourceSets.getByName("main") {
-        kotlin.srcDir("build/generated/uniffi")
-        jniLibs.srcDir("build/generated/jniLibs")
+        kotlin.directories.add("build/generated/uniffi")
+        assets.directories.add("../../fonts")
+        jniLibs.directories.add("build/generated/jniLibs")
     }
 }
 

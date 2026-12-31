@@ -1,20 +1,20 @@
 package calepin.app
 
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -23,13 +23,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import calepin.core.ControlIcon
 import calepin.core.Page
 import calepin.core.PageKind
-
-// WHY: touch does not work on the top centimetre of the owner's phone
-val UNTOUCHABLE_TOP = 64.dp
 
 private class Naming(val title: String, val suggestion: String, val save: (String) -> Unit)
 
@@ -45,6 +47,7 @@ fun PageList(state: NotebookState) {
             items(state.pages, key = Page::id) { page ->
                 PageRow(
                     page,
+                    state.previews[page.id],
                     open = { state.open(page) },
                     rename = {
                         naming = Naming("Rename", page.name) { state.rename(page, it) }
@@ -52,30 +55,32 @@ fun PageList(state: NotebookState) {
                 )
             }
         }
-        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            Button(onClick = {
+        Row(
+            Modifier.fillMaxWidth().padding(top = 6.dp),
+            Arrangement.SpaceAround,
+        ) {
+            CreateButton("Note") {
                 naming = Naming("New note", "") { state.create(PageKind.NOTE, it) }
-            }) { Text("New note") }
-            Button(onClick = {
+            }
+            CreateButton("Whiteboard") {
                 naming = Naming("New whiteboard", "") { state.create(PageKind.WHITEBOARD, it) }
-            }) { Text("New whiteboard") }
+            }
         }
     }
     naming?.let { NameDialog(it) { naming = null } }
 }
 
 @Composable
-private fun PageRow(page: Page, open: () -> Unit, rename: () -> Unit) {
-    ListItem(
-        modifier = Modifier.combinedClickable(
-            onClick = open,
-            onLongClickLabel = "Rename",
-            onLongClick = rename,
-        ),
-        supportingContent = {
-            Text(if (page.kind == PageKind.NOTE) "Note" else "Whiteboard")
-        },
-    ) { Text(page.name) }
+private fun CreateButton(label: String, onClick: () -> Unit) {
+    val faint = LocalColours.current.faint
+    Row(
+        Modifier.clip(CircleShape).clickable(onClick = onClick).padding(16.dp, 14.dp),
+        Arrangement.spacedBy(8.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(ControlIcon.PLUS, faint, 20.dp)
+        Text(label, color = faint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable

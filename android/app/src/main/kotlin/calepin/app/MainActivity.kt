@@ -31,7 +31,7 @@ class MainActivity : ComponentActivity() {
 private fun NotebookScreen(state: NotebookState) {
     BackHandler(enabled = state.openedPage != null, onBack = state::close)
     when (val page = state.openedPage) {
-        is OpenedPage.OfNote -> NoteScreen(page.note) { state.save(page.note, it) }
+        is OpenedPage.OfNote -> NoteScreen(page.name, page.note) { state.save(page.note, it) }
         is OpenedPage.OfWhiteboard -> BoardScreen(page.board)
         null -> PageList(state)
     }

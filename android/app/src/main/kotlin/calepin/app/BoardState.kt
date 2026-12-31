@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.DpSize
 import calepin.core.Board
 import calepin.core.Outline
 import calepin.core.Position
@@ -30,6 +31,8 @@ class BoardState(
     init {
         syncSavedPaths()
     }
+
+    fun picture(size: DpSize) = board.picture(size.width.value, size.height.value)
 
     fun touchDown(screen: Position, uptimeMillis: Long) =
         show(board.touchDown(tool, sample(screen, uptimeMillis)))
