@@ -1,6 +1,7 @@
 use loro::{LoroText, UpdateOptions};
 use parking_lot::Mutex;
 
+use crate::markdown::first_line_without_symbols;
 use crate::storage::{Database, SavedDocument, StorageError};
 
 #[derive(uniffi::Object)]
@@ -21,6 +22,10 @@ impl Note {
 impl Note {
     pub fn text(&self) -> String {
         text(&self.saved.lock()).to_string()
+    }
+
+    pub fn first_line(&self) -> String {
+        first_line_without_symbols(&self.text())
     }
 
     pub fn set_text(&self, new_text: &str) -> Result<(), StorageError> {

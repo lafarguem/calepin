@@ -1,0 +1,71 @@
+import AppKit
+import CalepinCore
+import SwiftUI
+
+extension NSColor {
+  static let page = named(\.page)
+  static let side = named(\.side)
+  static let ink = named(\.ink)
+  static let faint = named(\.faint)
+  static let symbol = named(\.symbol)
+  static let line = named(\.line)
+  static let selected = named(\.selected)
+  static let webLink = named(\.webLink)
+
+  private static func named(_ role: KeyPath<Palette, UInt32>) -> NSColor {
+    let light = NSColor(rgb: paletteRgb(dark: false)[keyPath: role])
+    let dark = NSColor(rgb: paletteRgb(dark: true)[keyPath: role])
+    return NSColor(name: nil) { appearance in
+      appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+    }
+  }
+
+  private convenience init(rgb: UInt32) {
+    self.init(
+      srgbRed: CGFloat(rgb >> 16 & 0xFF) / 255, green: CGFloat(rgb >> 8 & 0xFF) / 255,
+      blue: CGFloat(rgb & 0xFF) / 255, alpha: 1)
+  }
+}
+
+extension NSFont {
+  static func instrumentSans(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+    let descriptor = NSFontDescriptor(fontAttributes: [
+      .family: "Instrument Sans",
+      .traits: [NSFontDescriptor.TraitKey.weight: weight],
+    ])
+    return NSFont(descriptor: descriptor, size: size) ?? .systemFont(ofSize: size, weight: weight)
+  }
+}
+
+extension Font {
+  static func instrumentSans(size: CGFloat, weight: NSFont.Weight = .regular) -> Font {
+    Font(NSFont.instrumentSans(size: size, weight: weight))
+  }
+}
+
+struct LineDrawing: View {
+  let lines: [Polyline]
+  var scale: CGFloat = 1
+  let lineWidth: CGFloat
+
+  var body: some View {
+    Path { path in
+      for line in lines {
+        path.addLines(
+          line.positions.map { CGPoint(x: CGFloat($0.x) * scale, y: CGFloat($0.y) * scale) })
+      }
+    }
+    .stroke(style: StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round))
+  }
+}
+
+struct IconView: View {
+  let icon: ControlIcon
+  let size: CGFloat
+
+  var body: some View {
+    let scale = size / 24
+    LineDrawing(lines: iconLinesOn24UnitGrid(icon: icon), scale: scale, lineWidth: 1.5 * scale)
+      .frame(width: size, height: size)
+  }
+}

@@ -1,6 +1,8 @@
 use std::ops::Range;
 
-use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag};
+use pulldown_cmark::{Event, HeadingLevel, Options, Parser, Tag, TagEnd};
+
+const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH.union(Options::ENABLE_TASKLISTS);
 
 #[derive(Clone, Copy, Debug, PartialEq, uniffi::Enum)]
 pub enum MarkdownStyle {
@@ -25,8 +27,7 @@ pub struct MarkdownSpan {
 pub fn markdown_spans(text: &str) -> Vec<MarkdownSpan> {
     let mut styled = Vec::new();
     let mut symbols_from = 0;
-    let options = Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
-    for (event, range) in Parser::new_ext(text, options).into_offset_iter() {
+    for (event, range) in Parser::new_ext(text, OPTIONS).into_offset_iter() {
         let content = match event {
             // WHY: CommonMark makes a heading of any line above "-", which starts a list here
             Event::Start(Tag::Heading { .. }) if !starts_with_hash(text, &range) => continue,
@@ -49,13 +50,30 @@ pub fn markdown_spans(text: &str) -> Vec<MarkdownSpan> {
     to_utf16(text, styled)
 }
 
+pub fn first_line_without_symbols(text: &str) -> String {
+    let mut line = String::new();
+    for event in Parser::new_ext(text, OPTIONS) {
+        match event {
+            Event::Text(text) | Event::Code(text) => line.push_str(&text),
+            Event::SoftBreak | Event::HardBreak => break,
+            Event::End(
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::CodeBlock,
+            ) if !line.is_empty() => {
+                break;
+            }
+            _ => {}
+        }
+    }
+    line.lines().next().unwrap_or_default().to_owned()
+}
+
 fn tag_style(tag: &Tag) -> Option<MarkdownStyle> {
     match tag {
         Tag::Heading { level, .. } => Some(MarkdownStyle::Heading {
             font_scale: match level {
-                HeadingLevel::H1 => 1.7,
-                HeadingLevel::H2 => 1.4,
-                _ => 1.2,
+                HeadingLevel::H1 => 1.4,
+                HeadingLevel::H2 => 1.2,
+                _ => 1.0,
             },
         }),
         Tag::Strong => Some(MarkdownStyle::Bold),
@@ -143,7 +161,7 @@ mod tests {
         use MarkdownStyle::{Bold, Code, Heading, Italic, Link, Quote, Strikethrough, Symbol};
         assert_styles(
             "## Été 🥚\n\nplain",
-            &[("## Été 🥚", Heading { font_scale: 1.4 }), ("##", Symbol)],
+            &[("## Été 🥚", Heading { font_scale: 1.2 }), ("##", Symbol)],
         );
         assert_styles(
             "🥚 **bold** and *it*",
@@ -177,6 +195,22 @@ mod tests {
                 ("](https://a.b)", Symbol),
             ],
         );
+    }
+
+    #[test]
+    fn first_line_reads_without_symbols() {
+        for (text, expected) in [
+            (
+                "One **oak** plank, `x` and [a link](https://a.b)\nsecond",
+                "One oak plank, x and a link",
+            ),
+            ("\n\n# Title\n\ntext", "Title"),
+            ("- [ ] milk\n- eggs", "milk"),
+            ("```\ncode\nmore\n```", "code"),
+            ("", ""),
+        ] {
+            assert_eq!(first_line_without_symbols(text), expected);
+        }
     }
 
     #[test]

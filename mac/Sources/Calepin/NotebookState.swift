@@ -1,10 +1,18 @@
 import AppKit
 import CalepinCore
 import Observation
+import SwiftUI
 
 enum OpenedPage {
   case note(Note)
   case whiteboard(BoardView)
+}
+
+enum PagePreview {
+  static let pictureSize = CGSize(width: 38, height: 24)
+
+  case firstLine(String)
+  case picture([Polyline])
 }
 
 @MainActor
@@ -15,6 +23,7 @@ final class NotebookState {
     didSet { alertOnFailure(openSelectedPage) }
   }
   private(set) var pages: [Page]
+  private(set) var previews: [String: PagePreview] = [:]
   private(set) var openedPage: OpenedPage?
 
   private let notebook: Notebook
@@ -22,6 +31,27 @@ final class NotebookState {
   init(folder: URL) throws {
     notebook = try Notebook.open(folder: folder.path)
     pages = try notebook.pagesNewestFirst()
+    for page in pages {
+      previews[page.id] = preview(try open(page))
+    }
+  }
+
+  var selectedPage: Page? {
+    pages.first { $0.id == selectedId }
+  }
+
+  func selectNeighbour(_ direction: MoveCommandDirection) {
+    guard let index = pages.firstIndex(where: { $0.id == selectedId }) else { return }
+    let neighbour = direction == .up ? index - 1 : index + 1
+    if direction == .up || direction == .down, pages.indices.contains(neighbour) {
+      selectedId = pages[neighbour].id
+    }
+  }
+
+  func refreshOpenedPreview() {
+    if let selectedId, let openedPage {
+      previews[selectedId] = preview(openedPage)
+    }
   }
 
   func create(kind: PageKind, name: String) {
@@ -57,12 +87,25 @@ final class NotebookState {
 
   private func openSelectedPage() throws {
     openedPage = nil
-    guard let page = pages.first(where: { $0.id == selectedId }) else { return }
+    openedPage = try selectedPage.map(open)
+    refreshOpenedPreview()
+  }
+
+  private func open(_ page: Page) throws -> OpenedPage {
     switch page.kind {
     case .note:
-      openedPage = .note(try notebook.openNote(id: page.id))
+      return .note(try notebook.openNote(id: page.id))
     case .whiteboard:
-      openedPage = .whiteboard(BoardView(board: try notebook.openWhiteboard(id: page.id)))
+      let boardView = BoardView(board: try notebook.openWhiteboard(id: page.id))
+      boardView.onChange = { [weak self] in self?.refreshOpenedPreview() }
+      return .whiteboard(boardView)
+    }
+  }
+
+  private func preview(_ page: OpenedPage) -> PagePreview {
+    switch page {
+    case .note(let note): .firstLine(note.firstLine())
+    case .whiteboard(let boardView): .picture(boardView.picture(size: PagePreview.pictureSize))
     }
   }
 }

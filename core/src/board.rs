@@ -3,6 +3,7 @@ use std::mem;
 use parking_lot::Mutex;
 
 use crate::geometry::{Outline, Position, Segment};
+use crate::line_drawing::{Polyline, picture};
 use crate::pen::{Pen, Sample};
 use crate::storage::{Database, StorageError};
 use crate::stroke::{Stroke, Strokes};
@@ -68,6 +69,10 @@ impl Board {
 
     pub fn redo(&self) -> Result<(), StorageError> {
         self.state.lock().travel(StrokeStorage::redo)
+    }
+
+    pub fn picture(&self, width: f32, height: f32) -> Vec<Polyline> {
+        picture(self.state.lock().strokes.values(), width, height)
     }
 
     pub fn stroke_ids(&self) -> Vec<String> {
@@ -262,6 +267,43 @@ mod tests {
         assert_eq!(whiteboard.board.stroke_ids(), ids);
         whiteboard.board.redo().unwrap();
         assert_eq!(whiteboard.board.stroke_ids().len(), 0);
+    }
+
+    #[test]
+    fn picture_shows_the_whole_drawing_centred_and_never_enlarged() {
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        let corners = |width, height| {
+            let lines = whiteboard.board.picture(width, height);
+            let positions = |line: &Polyline| {
+                let first = line.positions[0];
+                let last = line.positions[line.positions.len() - 1];
+                [(first.x, first.y), (last.x, last.y)]
+            };
+            [positions(&lines[0]), positions(&lines[1])]
+        };
+        assert_eq!(
+            corners(20.0, 10.0),
+            [[(5.0, 0.0), (5.0, 10.0)], [(15.0, 0.0), (15.0, 10.0)]]
+        );
+        assert_eq!(
+            corners(300.0, 300.0),
+            [
+                [(100.0, 100.0), (100.0, 200.0)],
+                [(200.0, 100.0), (200.0, 200.0)]
+            ]
+        );
+    }
+
+    #[test]
+    fn picture_of_a_single_dot_is_visible() {
+        let whiteboard = Whiteboard::new();
+        whiteboard.board.touch_down(Tool::Pen, sample(5.0, 5.0));
+        whiteboard.board.touch_up().unwrap();
+        let center = Position { x: 20.0, y: 10.0 };
+        assert_eq!(
+            whiteboard.board.picture(40.0, 20.0)[0].positions,
+            [center, center]
+        );
     }
 
     #[test]

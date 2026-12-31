@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -17,11 +16,11 @@ import calepin.core.Viewport
 
 @Composable
 fun BoardCanvas(state: BoardState) {
-    val ink = MaterialTheme.colorScheme.onSurface
+    val ink = LocalColours.current.ink
     Box(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surface)
+            .background(LocalColours.current.page)
             .pointerInput(state) { detectBoardGestures(state) },
     ) {
         PathsCanvas(ink, { state.viewport }, { state.savedPaths.values })

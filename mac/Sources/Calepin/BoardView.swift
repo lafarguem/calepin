@@ -3,6 +3,7 @@ import CalepinCore
 
 final class BoardView: NSView {
   var tool = Tool.pen
+  var onChange: () -> Void = {}
 
   private let board: Board
   private let paper = CALayer()
@@ -40,11 +41,17 @@ final class BoardView: NSView {
   func undo() {
     alertOnFailure(board.undo)
     showSavedStrokes()
+    onChange()
   }
 
   func redo() {
     alertOnFailure(board.redo)
     showSavedStrokes()
+    onChange()
+  }
+
+  func picture(size: CGSize) -> [Polyline] {
+    board.picture(width: Float(size.width), height: Float(size.height))
   }
 
   override func mouseDown(with event: NSEvent) {
@@ -59,6 +66,7 @@ final class BoardView: NSView {
     alertOnFailure(board.touchUp)
     livePath = CGMutablePath()
     show([])
+    onChange()
   }
 
   override func scrollWheel(with event: NSEvent) {
@@ -114,9 +122,9 @@ final class BoardView: NSView {
   private func applyColors() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
       withoutAnimation {
-        paper.backgroundColor = NSColor.textBackgroundColor.cgColor
+        paper.backgroundColor = NSColor.page.cgColor
         for stroke in [liveStroke] + savedStrokes.values {
-          stroke.fillColor = NSColor.textColor.cgColor
+          stroke.fillColor = NSColor.ink.cgColor
         }
       }
     }

@@ -38,6 +38,12 @@ impl Stroke {
             .any(|line| line.distance(eraser) <= ERASER_RADIUS + MAX_RADIUS)
     }
 
+    pub fn positions(&self) -> impl Iterator<Item = Position> {
+        std::iter::once(&self.first_sample)
+            .chain(&self.next_samples)
+            .map(|sample| sample.position)
+    }
+
     pub fn to_bytes(&self) -> Vec<u8> {
         let start = self.first_sample.time;
         std::iter::once(&self.first_sample)

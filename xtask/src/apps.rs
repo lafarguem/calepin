@@ -25,7 +25,8 @@ pub fn build_mac() -> Result<()> {
     run(
         ".",
         &format!(
-            "mkdir -p {BUNDLE}/MacOS
+            "mkdir -p {BUNDLE}/MacOS {BUNDLE}/Resources
+             cp fonts/*.ttf mac/AppIcon.icns {BUNDLE}/Resources/
              cp mac/Info.plist {BUNDLE}/
              cp mac/.build/release/Calepin {BUNDLE}/MacOS/
              codesign --force --sign - target/Calepin.app"
