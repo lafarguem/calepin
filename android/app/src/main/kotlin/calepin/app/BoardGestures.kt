@@ -15,17 +15,19 @@ import calepin.core.Position
 
 private const val TAP_MILLIS = 250L
 
-suspend fun PointerInputScope.detectBoardGestures(state: BoardState) = awaitEachGesture {
-    val down = awaitFirstDown()
-    state.touchDown(toPosition(down.position), down.uptimeMillis)
-    val secondFinger = drawUntilSecondFinger(state)
-    if (secondFinger == null) {
-        state.touchUp()
-    } else {
-        state.touchCancel()
-        navigateUntilRelease(state, secondFinger.uptimeMillis)
+suspend fun PointerInputScope.detectBoardGestures(state: BoardState, onPress: () -> Unit = {}) =
+    awaitEachGesture {
+        val down = awaitFirstDown()
+        onPress()
+        state.touchDown(toPosition(down.position), down.uptimeMillis)
+        val secondFinger = drawUntilSecondFinger(state)
+        if (secondFinger == null) {
+            state.touchUp()
+        } else {
+            state.touchCancel()
+            navigateUntilRelease(state, secondFinger.uptimeMillis)
+        }
     }
-}
 
 private suspend fun AwaitPointerEventScope.drawUntilSecondFinger(
     state: BoardState,

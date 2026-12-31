@@ -5,7 +5,12 @@ final class BoardView: NSView {
   var tool = Tool.pen
   var onChange: () -> Void = {}
   var onPress: () -> Void = {}
-  var onFocusChange: (Bool) -> Void = { _ in }
+  var isDrawable = true {
+    didSet {
+      applyColors()
+      window?.invalidateCursorRects(for: self)
+    }
+  }
 
   private let board: Board
   private let isSketch: Bool
@@ -42,20 +47,14 @@ final class BoardView: NSView {
     applyColors()
   }
 
-  override var acceptsFirstResponder: Bool { isSketch }
-
-  override func becomeFirstResponder() -> Bool {
-    onFocusChange(true)
-    return true
-  }
-
-  override func resignFirstResponder() -> Bool {
-    onFocusChange(false)
-    return true
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    isDrawable ? super.hitTest(point) : nil
   }
 
   override func resetCursorRects() {
-    addCursorRect(bounds, cursor: .arrow)
+    if isDrawable {
+      addCursorRect(bounds, cursor: isSketch ? .crosshair : .arrow)
+    }
   }
 
   var isEmpty: Bool { board.isEmpty() }
@@ -158,6 +157,9 @@ final class BoardView: NSView {
     effectiveAppearance.performAsCurrentDrawingAppearance {
       withoutAnimation {
         paper.backgroundColor = NSColor.page.cgColor
+        paper.borderColor = NSColor.symbol.cgColor
+        paper.borderWidth = isSketch && isDrawable ? 1 : 0
+        paper.cornerRadius = isSketch ? 7 : 0
         for stroke in [liveStroke] + savedStrokes.values {
           stroke.fillColor = NSColor.ink.cgColor
         }

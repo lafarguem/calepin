@@ -16,22 +16,6 @@ struct NotePage: View {
             search: search, draftFrame: panels.draftFrame, choose: panels.chooseLink)
         }
       }
-      .overlay(alignment: .bottomTrailing) {
-        if state.activeSketch == nil {
-          Button {
-            panels.addSketch()
-          } label: {
-            IconView(icon: .sketch, size: 24)
-              .foregroundStyle(Color(nsColor: .faint))
-              .padding(12)
-              .contentShape(Rectangle())
-          }
-          .buttonStyle(.plain)
-          .accessibilityLabel("Add a sketch")
-          .help("Add a sketch")
-          .padding(EdgeInsets(top: 0, leading: 0, bottom: 30, trailing: 20))
-        }
-      }
   }
 }
 
@@ -69,6 +53,22 @@ final class NoteTextView: NSTextView {
   }
 
   var openSketch: (String) -> BoardView? = { _ in nil }
+  var isPenOn = false {
+    didSet {
+      for sketch in sketches.values {
+        sketch.isDrawable = isPenOn
+      }
+      if !isPenOn {
+        removeBlankSketches(except: nil)
+      } else {
+        window?.makeFirstResponder(nil)
+        if sketches.isEmpty {
+          addSketch(at: NSMaxRange(selectedRange()))
+        }
+      }
+    }
+  }
+  private var isDragging = false
   private var sketches: [String: BoardView] = [:]
   private var sketchStarts: [String: Int] = [:]
   private let nameLabel = NSTextField(wrappingLabelWithString: "")
@@ -131,6 +131,7 @@ final class NoteTextView: NSTextView {
     }
     for sketch in sketchStarts.keys where sketches[sketch] == nil {
       if let view = openSketch(sketch) {
+        view.isDrawable = isPenOn
         sketches[sketch] = view
         addSubview(view)
       }
@@ -153,23 +154,56 @@ final class NoteTextView: NSTextView {
     }
     textStorage.endEditing()
     needsLayout = true
+    needsDisplay = true
   }
 
-  func addSketch() {
-    let insertion = newSketchInsertion(
-      text: string, cursorUtf16: UInt32(NSMaxRange(selectedRange())))
+  private func addSketch(at cursor: Int) {
+    let insertion = newSketchInsertion(text: string, cursorUtf16: UInt32(cursor))
     insertText(
       insertion.text, replacementRange: NSRange(location: Int(insertion.startUtf16), length: 0))
+    removeBlankSketches(except: insertion.sketch)
     layoutSubtreeIfNeeded()
     if let view = sketches[insertion.sketch] {
-      window?.makeFirstResponder(view)
       view.scrollToVisible(view.bounds)
     }
   }
 
-  func removeSketch(_ sketch: String) {
-    if let line = sketchLine(text: string, sketch: sketch) {
-      insertText("", replacementRange: NSRange(Int(line.startUtf16)..<Int(line.endUtf16)))
+  private func removeBlankSketches(except kept: String?) {
+    for (sketch, view) in sketches where sketch != kept && view.isEmpty {
+      if let line = sketchLine(text: string, sketch: sketch) {
+        insertText("", replacementRange: NSRange(Int(line.startUtf16)..<Int(line.endUtf16)))
+      }
+    }
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    if !isPenOn {
+      super.mouseDown(with: event)
+    }
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    if isPenOn {
+      isDragging = true
+    } else {
+      super.mouseDragged(with: event)
+    }
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    if !isPenOn {
+      super.mouseUp(with: event)
+    } else if !isDragging {
+      addSketch(at: characterIndexForInsertion(at: convert(event.locationInWindow, from: nil)))
+    }
+    isDragging = false
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    if isPenOn {
+      NSCursor.arrow.set()
+    } else {
+      super.mouseMoved(with: event)
     }
   }
 
@@ -239,7 +273,11 @@ final class NoteController: NSObject, NSTextViewDelegate {
     applyStyles(to: textView)
     textView.delegate = self
     panels.chooseLink = { [weak textView] page in textView?.insertLink(to: page) }
-    panels.addSketch = { [weak textView] in textView?.addSketch() }
+    state.onPenChange = { [weak self, weak textView] in
+      if let self {
+        textView?.isPenOn = state.isPenOn
+      }
+    }
     return textView
   }
 
@@ -284,19 +322,9 @@ final class NoteController: NSObject, NSTextViewDelegate {
     view.onPress = { [weak self, weak view] in
       guard let self, let view else { return }
       view.tool = state.tool
+      state.activeSketch = view
     }
     view.onChange = { [weak textView] in textView?.fitSketches() }
-    view.onFocusChange = { [weak self, weak textView, weak view] isFocused in
-      guard let self, let view else { return }
-      if isFocused {
-        state.activeSketch = view
-      } else {
-        state.activeSketch = nil
-        if view.isEmpty {
-          DispatchQueue.main.async { textView?.removeSketch(sketch) }
-        }
-      }
-    }
     return view
   }
 

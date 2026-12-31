@@ -53,7 +53,14 @@ final class NotebookState {
   private(set) var previews: [String: PagePreview] = [:]
   private(set) var openedPage: OpenedPage?
   var search: SearchState?
-  var activeSketch: BoardView?
+  var isPenOn = false {
+    didSet {
+      activeSketch = nil
+      onPenChange()
+    }
+  }
+  @ObservationIgnored var onPenChange: () -> Void = {}
+  @ObservationIgnored var activeSketch: BoardView?
 
   let notebook: Notebook
   private var expandedFolderIds: Set<String> = []
@@ -227,7 +234,8 @@ final class NotebookState {
   }
 
   private func select(_ page: Item?) throws {
-    activeSketch = nil
+    isPenOn = false
+    onPenChange = {}
     selectedPage = page
     openedPage = nil
     openedPage = try page.flatMap(open)

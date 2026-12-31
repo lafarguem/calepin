@@ -8,7 +8,6 @@ final class NotePanels {
   var linkSearch: SearchState?
   var draftFrame = CGRect.zero
   @ObservationIgnored var chooseLink: (Item) -> Void = { _ in }
-  @ObservationIgnored var addSketch: () -> Void = {}
 }
 
 struct LinkSuggestionsPanel: View {
