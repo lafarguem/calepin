@@ -1,0 +1,52 @@
+# Design
+
+Quiet, almost invisible. The owner chose everything here; ask before changing or adding to it.
+
+![The whole design, light then dark](design/mockup.png)
+
+[design/mockup.html](design/mockup.html) is the reference for every colour, size and spacing: its CSS pixels are points on the Mac and dp or sp on Android. This file only says what the mockup cannot show. After editing the mockup, take the picture again.
+
+## Principles
+
+1. Black, white and grey only. The single exception is blue, which always means "this link leaves Calepin".
+2. Notes are text, whiteboards are pictures. That difference, not an icon or a colour, tells them apart in the page list.
+3. Same look on both platforms: own colours, typeface, icons and controls, not the system or Material defaults. Behaviour stays native: menus, shortcuts, gestures, text selection.
+4. Controls are few and faint. Nothing decorates.
+5. Light and dark follow the system. Black and white swap; nothing else changes.
+
+## Colours and type
+
+- The colour names in the mockup are the names to use in code. `core` holds the values once for both apps.
+- Instrument Sans is bundled with both apps (SIL Open Font License). Code stays monospaced. Caveat in the mockup only stands in for handwriting.
+
+## Page list
+
+- Note: its name, with its first line below in faint, cut to one line.
+- Whiteboard: its name, with a small picture of the whole drawing on the right, ink on a rounded tile with a thin border.
+- No icons and no dividers.
+- "+ Note" and "+ Whiteboard" sit at the bottom on both platforms, in faint on Android.
+
+## Links in notes
+
+The symbols stay visible in all of them.
+
+- Web link: blue text, no background.
+- Link to a note: ink on the note link colour.
+- Link to a whiteboard: page colour on ink, so white on black in light mode.
+
+Both backgrounds have slightly rounded corners and must stay obvious in dark mode.
+
+## Notes and whiteboards
+
+- A note shows its name, then its text. Sketches sit between paragraphs on the page itself, without a frame.
+- A faint scribble button at the bottom right adds a sketch.
+- Whiteboard tools float at the bottom centre in a rounded bar: pen, eraser, undo, redo, as thin line icons. The active tool has the selected colour behind it.
+- Strokes use ink on page. The feel of drawing does not change.
+
+## Android
+
+Touch does not work on the top centimetre of the owner's phone. Every control sits at the bottom, and text at the top can be scrolled into reach.
+
+## Icon
+
+[design/icon.svg](design/icon.svg): a black notebook with its elastic band, on white. It is the same in light and dark. The platform cuts the corners. For Android's themed icon, use the notebook alone.

@@ -2,6 +2,8 @@
 
 Notes and whiteboards for macOS and Android. `core` holds all logic in Rust; `mac` and `android` only draw and forward input.
 
+Before changing anything the user sees, read [DESIGN.md](DESIGN.md) and follow it.
+
 ## Rules
 
 1. Simple: write the least code that does today's job. No options, layers or parameters without a current use.
