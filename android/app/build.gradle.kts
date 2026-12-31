@@ -22,6 +22,12 @@ android {
     buildFeatures {
         compose = true
     }
+    buildTypes {
+        release {
+            signingConfig = signingConfigs.getByName("debug")
+        }
+    }
+
     sourceSets.getByName("main") {
         kotlin.directories.add("build/generated/uniffi")
         assets.directories.add("../../fonts")

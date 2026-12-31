@@ -18,4 +18,4 @@ Before changing anything the user sees, read [DESIGN.md](DESIGN.md) and follow i
 - `cargo xtask setup` once per clone, to run the checks before every commit and build the Mac app before every push
 - `cargo xtask check` before calling any work done
 - `cargo xtask mac` builds `target/Calepin.app`
-- `cargo xtask android` builds `android/app/build/outputs/apk/debug/app-debug.apk`
+- `cargo xtask android` builds `android/app/build/outputs/apk/release/app-release.apk`

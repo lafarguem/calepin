@@ -17,7 +17,7 @@ Needs [rustup](https://rustup.rs) and Node. The Mac app also needs Xcode. The An
 ```sh
 cargo xtask setup
 cargo xtask mac && open target/Calepin.app
-cargo xtask android && adb install -r android/app/build/outputs/apk/debug/app-debug.apk
+cargo xtask android && adb install -r android/app/build/outputs/apk/release/app-release.apk
 ```
 
 Working rules are in [AGENTS.md](AGENTS.md).
