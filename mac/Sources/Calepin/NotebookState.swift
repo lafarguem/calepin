@@ -15,57 +15,133 @@ enum PagePreview {
   case picture([Polyline])
 }
 
+enum Naming {
+  case create(ItemKind, inFolder: String?)
+  case rename(Item)
+
+  var title: String {
+    switch self {
+    case .create(.note, _): "New note"
+    case .create(.whiteboard, _): "New whiteboard"
+    case .create(.folder, _): "New folder"
+    case .rename(let item): "Rename “\(item.name)”"
+    }
+  }
+}
+
 @MainActor
 @Observable
 final class NotebookState {
   var tool = Tool.pen
-  var selectedId: String? {
-    didSet { alertOnFailure(openSelectedPage) }
+  var naming: Naming? {
+    didSet { typedName = if case .rename(let item) = naming { item.name } else { "" } }
   }
-  private(set) var pages: [Page]
+  var typedName = ""
+  var askedDeletion: Row?
+  var showsRecentlyDeleted = false
+  private(set) var rows: [Row] = []
+  private(set) var recentlyDeletedRows: [Row] = []
+  private(set) var selectedPage: Item?
   private(set) var previews: [String: PagePreview] = [:]
   private(set) var openedPage: OpenedPage?
 
   private let notebook: Notebook
+  private var expandedFolderIds: Set<String> = []
 
   init(folder: URL) throws {
     notebook = try Notebook.open(folder: folder.path)
-    pages = try notebook.pagesNewestFirst()
-    for page in pages {
-      previews[page.id] = preview(try open(page))
+    try refreshRows()
+  }
+
+  func activate(_ item: Item) {
+    alertOnFailure {
+      if item.kind == .folder {
+        expandedFolderIds.formSymmetricDifference([item.id])
+        try refreshRows()
+      } else {
+        try select(item)
+      }
     }
   }
 
-  var selectedPage: Page? {
-    pages.first { $0.id == selectedId }
-  }
-
   func selectNeighbour(_ direction: MoveCommandDirection) {
-    guard let index = pages.firstIndex(where: { $0.id == selectedId }) else { return }
+    let shown = rows + (showsRecentlyDeleted ? recentlyDeletedRows : [])
+    let pages = shown.map(\.item).filter { $0.kind != .folder }
+    guard let index = pages.firstIndex(where: { $0.id == selectedPage?.id }) else { return }
     let neighbour = direction == .up ? index - 1 : index + 1
     if direction == .up || direction == .down, pages.indices.contains(neighbour) {
-      selectedId = pages[neighbour].id
+      alertOnFailure { try select(pages[neighbour]) }
     }
   }
 
   func refreshOpenedPreview() {
-    if let selectedId, let openedPage {
-      previews[selectedId] = preview(openedPage)
+    if let selectedPage, let openedPage {
+      previews[selectedPage.id] = preview(openedPage)
     }
   }
 
-  func create(kind: PageKind, name: String) {
+  func save(_ naming: Naming, name: String) {
     alertOnFailure {
-      let page = try notebook.createPage(kind: kind, name: name)
-      pages = try notebook.pagesNewestFirst()
-      selectedId = page.id
+      switch naming {
+      case .create(let kind, let folderId):
+        let item = try notebook.createItem(kind: kind, name: name, folderId: folderId)
+        if let folderId {
+          expandedFolderIds.insert(folderId)
+        }
+        if kind != .folder {
+          try select(item)
+        }
+      case .rename(let item):
+        try notebook.renameItem(id: item.id, name: name)
+      }
+      try refreshRows()
     }
   }
 
-  func rename(_ page: Page, to name: String) {
+  func destinations(for item: Item) -> [Destination] {
+    (try? notebook.destinations(id: item.id)) ?? []
+  }
+
+  func move(_ item: Item, to destination: Destination) {
     alertOnFailure {
-      try notebook.renamePage(id: page.id, name: name)
-      pages = try notebook.pagesNewestFirst()
+      try notebook.moveItem(id: item.id, destination: destination)
+      try refreshRows()
+    }
+  }
+
+  func restore(_ item: Item) {
+    alertOnFailure {
+      try notebook.restore(id: item.id)
+      try refreshRows()
+    }
+  }
+
+  func askToDelete(_ row: Row) {
+    if row.deletionQuestion == nil {
+      delete(row.item)
+    } else {
+      askedDeletion = row
+    }
+  }
+
+  func delete(_ item: Item) {
+    alertOnFailure {
+      if item.isDeleted {
+        try notebook.deleteForever(id: item.id)
+      } else {
+        try notebook.moveToRecentlyDeleted(id: item.id)
+      }
+      try refreshRows()
+      if selectedPage?.isDeleted != false {
+        try select(nil)
+      }
+    }
+  }
+
+  func deleteSelectedPage() {
+    let shown = rows + recentlyDeletedRows
+    if let row = shown.first(where: { $0.item.id == selectedPage?.id }) {
+      askToDelete(row)
     }
   }
 
@@ -85,18 +161,32 @@ final class NotebookState {
     }
   }
 
-  private func openSelectedPage() throws {
+  private func select(_ page: Item?) throws {
+    selectedPage = page
     openedPage = nil
-    openedPage = try selectedPage.map(open)
+    openedPage = try page.flatMap(open)
     refreshOpenedPreview()
   }
 
-  private func open(_ page: Page) throws -> OpenedPage {
-    switch page.kind {
+  private func refreshRows() throws {
+    let lists = try notebook.rowLists(
+      expandedFolderIds: Array(expandedFolderIds), direction: .topDown)
+    rows = lists.main
+    recentlyDeletedRows = lists.recentlyDeleted
+    selectedPage = try selectedPage.flatMap { try notebook.item(id: $0.id) }
+    for item in (rows + recentlyDeletedRows).map(\.item) where previews[item.id] == nil {
+      previews[item.id] = try open(item).map(preview)
+    }
+  }
+
+  private func open(_ item: Item) throws -> OpenedPage? {
+    switch item.kind {
+    case .folder:
+      return nil
     case .note:
-      return .note(try notebook.openNote(id: page.id))
+      return .note(try notebook.openNote(id: item.id))
     case .whiteboard:
-      let boardView = BoardView(board: try notebook.openWhiteboard(id: page.id))
+      let boardView = BoardView(board: try notebook.openWhiteboard(id: item.id))
       boardView.onChange = { [weak self] in self?.refreshOpenedPreview() }
       return .whiteboard(boardView)
     }

@@ -1,0 +1,183 @@
+package calepin.app
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.input.TextFieldLineLimits
+import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import calepin.core.Item
+import calepin.core.ItemKind
+import calepin.core.Row
+
+sealed interface Question {
+    class NewItem(val label: String, val kind: ItemKind, val folderId: String?) : Question
+
+    class NewName(val item: Item) : Question
+
+    class Actions(val row: Row) : Question
+
+    class MoveTo(val item: Item) : Question
+
+    class Delete(val item: Item, val text: String) : Question
+}
+
+val CREATED_KINDS = listOf(
+    "Note" to ItemKind.NOTE,
+    "Whiteboard" to ItemKind.WHITEBOARD,
+    "Folder" to ItemKind.FOLDER,
+)
+
+@Composable
+fun QuestionDialog(
+    question: Question,
+    state: NotebookState,
+    ask: (Question) -> Unit,
+    close: () -> Unit,
+) {
+    when (question) {
+        is Question.NewItem -> NameDialog(
+            "New ${question.label.lowercase()}",
+            suggestion = "",
+            save = { state.create(question.kind, it, question.folderId) },
+            close,
+        )
+        is Question.NewName -> NameDialog(
+            "Rename",
+            question.item.name,
+            save = { state.rename(question.item, it) },
+            close,
+        )
+        is Question.Actions -> ActionSheet(close) { actions(question.row, state, ask) }
+        is Question.MoveTo -> ActionSheet(close) {
+            state.destinations(question.item).map { destination ->
+                Action(destination.path) { state.move(question.item, destination) }
+            }
+        }
+        is Question.Delete -> AlertDialog(
+            onDismissRequest = close,
+            text = { Text(question.text) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        state.delete(question.item)
+                        close()
+                    },
+                ) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+        )
+    }
+}
+
+private class Action(val label: String, val run: () -> Unit)
+
+private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): List<Action> {
+    val item = row.item
+    val delete = {
+        val text = row.deletionQuestion
+        if (text == null) state.delete(item) else ask(Question.Delete(item, text))
+    }
+    if (item.isDeleted) {
+        return listOf(
+            Action("Restore") { state.restore(item) },
+            Action("Delete forever", delete),
+        )
+    }
+    return buildList {
+        if (item.kind == ItemKind.FOLDER) {
+            for ((label, kind) in CREATED_KINDS) {
+                add(
+                    Action("New ${label.lowercase()} here") {
+                        ask(Question.NewItem(label, kind, item.id))
+                    },
+                )
+            }
+        }
+        add(Action("Rename") { ask(Question.NewName(item)) })
+        if (state.destinations(item).isNotEmpty()) {
+            add(Action("Move to…") { ask(Question.MoveTo(item)) })
+        }
+        add(Action("Delete", delete))
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ActionSheet(close: () -> Unit, actions: () -> List<Action>) {
+    val shown = remember { actions() }
+    ModalBottomSheet(
+        onDismissRequest = close,
+        modifier = Modifier.padding(top = UNTOUCHABLE_TOP),
+        sheetState = rememberBottomSheetState(
+            SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+        ),
+        containerColor = LocalColours.current.page,
+        dragHandle = null,
+    ) {
+        LazyColumn(contentPadding = PaddingValues(vertical = 12.dp)) {
+            items(shown) { action ->
+                Text(
+                    action.label,
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            close()
+                            action.run()
+                        }
+                        .padding(24.dp, 14.dp),
+                    color = LocalColours.current.ink,
+                    fontSize = 17.sp,
+                    letterSpacing = 0.sp,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NameDialog(
+    title: String,
+    suggestion: String,
+    save: (String) -> Unit,
+    close: () -> Unit,
+) {
+    val name = rememberTextFieldState(suggestion)
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                state = name,
+                label = { Text("Name") },
+                lineLimits = TextFieldLineLimits.SingleLine,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                enabled = name.text.isNotEmpty(),
+                onClick = {
+                    save(name.text.toString())
+                    close()
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
+    )
+}

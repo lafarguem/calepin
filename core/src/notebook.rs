@@ -1,35 +1,18 @@
 use std::path::Path;
 
-use loro::{LoroMap, LoroValue, ValueOrContainer};
 use parking_lot::Mutex;
 use rusqlite::params;
-use uuid::Uuid;
 
 use crate::board::Board;
+use crate::index::{Index, ItemKind};
+use crate::item_list::{Destination, Item, ListDirection, RowBuilder, RowLists, destinations};
 use crate::note::Note;
-use crate::storage::{Database, SavedDocument, StorageError, open_database};
-
-const INDEX_ID: &str = "index";
-const NOTE: &str = "note";
-const WHITEBOARD: &str = "whiteboard";
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
-pub enum PageKind {
-    Note,
-    Whiteboard,
-}
-
-#[derive(Clone, Debug, PartialEq, uniffi::Record)]
-pub struct Page {
-    pub id: String,
-    pub kind: PageKind,
-    pub name: String,
-}
+use crate::storage::{Database, StorageError, delete_documents, open_database};
 
 #[derive(uniffi::Object)]
 pub struct Notebook {
     database: Database,
-    index: Mutex<SavedDocument>,
+    index: Mutex<Index>,
 }
 
 #[uniffi::export]
@@ -38,49 +21,94 @@ impl Notebook {
     pub fn open(folder: &str) -> Result<Self, StorageError> {
         let database = open_database(Path::new(folder))?;
         let notebook = Self {
-            index: Mutex::new(SavedDocument::open(database.clone(), INDEX_ID)?),
+            index: Mutex::new(Index::open(database.clone())?),
             database,
         };
         notebook.adopt_whiteboard_from_version_0_1()?;
         Ok(notebook)
     }
 
-    pub fn pages_newest_first(&self) -> Result<Vec<Page>, StorageError> {
-        let index = self.index.lock();
-        let (kinds, names) = (kinds(&index), names(&index));
-        let mut ids: Vec<String> = kinds.keys().map(|id| id.to_string()).collect();
-        ids.sort_unstable_by(|a, b| b.cmp(a));
-        ids.into_iter()
-            .map(|id| {
-                let kind = match string(&kinds, &id)?.as_str() {
-                    NOTE => PageKind::Note,
-                    WHITEBOARD => PageKind::Whiteboard,
-                    _ => return Err(StorageError::Page),
-                };
-                let name = string(&names, &id)?;
-                Ok(Page { id, kind, name })
-            })
-            .collect()
+    pub fn row_lists(
+        &self,
+        expanded_folder_ids: &[String],
+        direction: ListDirection,
+    ) -> Result<RowLists, StorageError> {
+        let tree = self.index.lock().tree()?;
+        let builder = RowBuilder::new(&tree, expanded_folder_ids, direction);
+        let deleted = tree.entries().filter(|entry| entry.is_marked_deleted);
+        Ok(RowLists {
+            main: builder.rows(tree.contents(None), 0),
+            recently_deleted: builder.rows(deleted, 0),
+        })
     }
 
-    pub fn create_page(&self, kind: PageKind, name: &str) -> Result<Page, StorageError> {
-        let id = Uuid::now_v7().to_string();
-        let mut index = self.index.lock();
-        let kind_name = match kind {
-            PageKind::Note => NOTE,
-            PageKind::Whiteboard => WHITEBOARD,
-        };
-        kinds(&index).insert(&id, kind_name)?;
-        names(&index).insert(&id, name)?;
-        index.save()?;
+    pub fn item(&self, id: &str) -> Result<Option<Item>, StorageError> {
+        let tree = self.index.lock().tree()?;
+        Ok(tree.entry(id).map(|entry| Item::new(&tree, entry)))
+    }
+
+    pub fn create_item(
+        &self,
+        kind: ItemKind,
+        name: &str,
+        folder_id: Option<String>,
+    ) -> Result<Item, StorageError> {
+        let id = self.index.lock().create(kind, name, folder_id)?;
         let name = name.to_owned();
-        Ok(Page { id, kind, name })
+        Ok(Item {
+            id,
+            kind,
+            name,
+            is_deleted: false,
+        })
     }
 
-    pub fn rename_page(&self, id: &str, name: &str) -> Result<(), StorageError> {
+    pub fn rename_item(&self, id: &str, name: &str) -> Result<(), StorageError> {
+        self.index.lock().rename(id, name)
+    }
+
+    pub fn destinations(&self, id: &str) -> Result<Vec<Destination>, StorageError> {
+        let tree = self.index.lock().tree()?;
+        let moved = tree.entry(id).ok_or(StorageError::Page)?;
+        Ok(destinations(&tree, moved))
+    }
+
+    pub fn move_item(&self, id: &str, destination: &Destination) -> Result<(), StorageError> {
         let mut index = self.index.lock();
-        names(&index).insert(id, name)?;
-        index.save()
+        let tree = index.tree()?;
+        let moved = tree.entry(id).ok_or(StorageError::Page)?;
+        if !destinations(&tree, moved).contains(destination) {
+            return Err(StorageError::Destination);
+        }
+        index.place(id, destination.folder_id.clone())
+    }
+
+    pub fn move_to_recently_deleted(&self, id: &str) -> Result<(), StorageError> {
+        self.index.lock().mark_deleted(id)
+    }
+
+    pub fn restore(&self, id: &str) -> Result<(), StorageError> {
+        let mut index = self.index.lock();
+        index.unmark_deleted(id)?;
+        let tree = index.tree()?;
+        let restored = tree.entry(id).ok_or(StorageError::Page)?;
+        if tree.folder(restored).is_none() || tree.is_deleted(restored) {
+            index.place(id, None)?;
+        }
+        Ok(())
+    }
+
+    pub fn delete_forever(&self, id: &str) -> Result<(), StorageError> {
+        let mut index = self.index.lock();
+        let tree = index.tree()?;
+        let deleted = tree.entry(id).ok_or(StorageError::Page)?;
+        let ids: Vec<String> = tree
+            .with_all_contents(deleted)
+            .into_iter()
+            .map(|entry| entry.id.clone())
+            .collect();
+        delete_documents(&self.database, &ids)?;
+        index.forget(&ids)
     }
 
     pub fn open_note(&self, id: &str) -> Result<Note, StorageError> {
@@ -99,7 +127,7 @@ impl Notebook {
             .lock()
             .table_exists(None, "whiteboard_changes")?;
         if exists {
-            let page = self.create_page(PageKind::Whiteboard, "Whiteboard")?;
+            let page = self.create_item(ItemKind::Whiteboard, "Whiteboard", None)?;
             let mut database = self.database.lock();
             let transaction = database.transaction()?;
             transaction.execute(
@@ -114,53 +142,180 @@ impl Notebook {
     }
 }
 
-fn kinds(index: &SavedDocument) -> LoroMap {
-    index.document.get_map("kinds")
-}
-
-fn names(index: &SavedDocument) -> LoroMap {
-    index.document.get_map("names")
-}
-
-fn string(map: &LoroMap, id: &str) -> Result<String, StorageError> {
-    match map.get(id) {
-        Some(ValueOrContainer::Value(LoroValue::String(text))) => Ok(text.to_string()),
-        _ => Err(StorageError::Page),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use tempfile::TempDir;
 
     use super::*;
+    use crate::item_list::Row;
 
     fn open(folder: &TempDir) -> Notebook {
         Notebook::open(folder.path().to_str().unwrap()).unwrap()
+    }
+
+    fn create(notebook: &Notebook, kind: ItemKind, name: &str, folder: Option<&Item>) -> Item {
+        let folder_id = folder.map(|folder| folder.id.clone());
+        notebook.create_item(kind, name, folder_id).unwrap()
+    }
+
+    fn outline(rows: Vec<Row>) -> Vec<String> {
+        rows.into_iter()
+            .map(|row| {
+                let indent = "  ".repeat(row.depth as usize);
+                let count = row.page_count.map_or(String::new(), |c| format!(" {c}"));
+                format!("{indent}{}{count}", row.item.name)
+            })
+            .collect()
+    }
+
+    fn main_rows(notebook: &Notebook, expanded: &[&Item]) -> Vec<Row> {
+        let ids: Vec<String> = expanded.iter().map(|item| item.id.clone()).collect();
+        notebook
+            .row_lists(&ids, ListDirection::TopDown)
+            .unwrap()
+            .main
+    }
+
+    fn live(notebook: &Notebook, expanded: &[&Item]) -> Vec<String> {
+        outline(main_rows(notebook, expanded))
+    }
+
+    fn deleted(notebook: &Notebook) -> Vec<Row> {
+        notebook
+            .row_lists(&[], ListDirection::TopDown)
+            .unwrap()
+            .recently_deleted
+    }
+
+    fn with_house() -> (TempDir, Notebook, Item) {
+        let folder = tempfile::tempdir().unwrap();
+        let notebook = open(&folder);
+        let house = create(&notebook, ItemKind::Folder, "House", None);
+        (folder, notebook, house)
+    }
+
+    fn move_to(notebook: &Notebook, item: &Item, path: &str) {
+        let destinations = notebook.destinations(&item.id).unwrap();
+        let destination = destinations.iter().find(|d| d.path == path).unwrap();
+        notebook.move_item(&item.id, destination).unwrap();
+    }
+
+    #[test]
+    fn folders_nest_and_are_kept_after_reopening() {
+        let (folder, notebook, house) = with_house();
+        let kitchen = create(&notebook, ItemKind::Folder, "Kitchen", Some(&house));
+        create(&notebook, ItemKind::Note, "Shelves", Some(&kitchen));
+        let plan = create(&notebook, ItemKind::Whiteboard, "Plan", None);
+        create(&notebook, ItemKind::Note, "Crêpes", None);
+        move_to(&notebook, &plan, "House");
+        drop(notebook);
+
+        let notebook = open(&folder);
+        assert_eq!(live(&notebook, &[]), ["House 2", "Crêpes"]);
+        assert_eq!(
+            live(&notebook, &[&house, &kitchen]),
+            ["House 2", "  Kitchen 1", "    Shelves", "  Plan", "Crêpes"]
+        );
+        let bottom_up = notebook
+            .row_lists(&[house.id], ListDirection::BottomUp)
+            .unwrap()
+            .main;
+        assert_eq!(
+            outline(bottom_up),
+            ["  Kitchen 1", "  Plan", "House 2", "Crêpes"]
+        );
+    }
+
+    #[test]
+    fn a_folder_cannot_be_moved_into_itself() {
+        let (_folder, notebook, house) = with_house();
+        let kitchen = create(&notebook, ItemKind::Folder, "Kitchen", Some(&house));
+        create(&notebook, ItemKind::Folder, "Work", None);
+        let paths = |item: &Item| -> Vec<String> {
+            let destinations = notebook.destinations(&item.id).unwrap();
+            destinations.into_iter().map(|d| d.path).collect()
+        };
+        assert_eq!(paths(&house), ["Work"]);
+        assert_eq!(paths(&kitchen), ["Main list", "Work"]);
+        let inside = Destination {
+            folder_id: Some(kitchen.id),
+            path: "House / Kitchen".to_owned(),
+        };
+        assert!(notebook.move_item(&house.id, &inside).is_err());
+    }
+
+    #[test]
+    fn a_deleted_folder_is_restored_with_its_pages() {
+        let (_folder, notebook, house) = with_house();
+        create(&notebook, ItemKind::Note, "Shelves", Some(&house));
+        let plan = create(&notebook, ItemKind::Whiteboard, "Plan", Some(&house));
+        notebook.move_to_recently_deleted(&house.id).unwrap();
+        assert_eq!(live(&notebook, &[]), [""; 0]);
+        assert_eq!(outline(deleted(&notebook)), ["House 2"]);
+
+        notebook.restore(&plan.id).unwrap();
+        assert_eq!(live(&notebook, &[]), ["Plan"]);
+        notebook.restore(&house.id).unwrap();
+        assert_eq!(live(&notebook, &[&house]), ["House 1", "  Shelves", "Plan"]);
+        assert_eq!(deleted(&notebook), []);
+    }
+
+    #[test]
+    fn deleting_forever_erases_only_that_folder_and_its_pages() {
+        let (folder, notebook, house) = with_house();
+        let shelves = create(&notebook, ItemKind::Note, "Shelves", Some(&house));
+        let bill = create(&notebook, ItemKind::Note, "Bill", Some(&house));
+        for page in [&shelves, &bill] {
+            let note = notebook.open_note(&page.id).unwrap();
+            note.set_text("private").unwrap();
+        }
+        notebook.move_to_recently_deleted(&bill.id).unwrap();
+        notebook.move_to_recently_deleted(&house.id).unwrap();
+        notebook.delete_forever(&house.id).unwrap();
+        drop(notebook);
+
+        let notebook = open(&folder);
+        assert_eq!(outline(deleted(&notebook)), ["Bill"]);
+        assert_eq!(notebook.open_note(&shelves.id).unwrap().text(), "");
+        assert_eq!(notebook.open_note(&bill.id).unwrap().text(), "private");
+        notebook.restore(&bill.id).unwrap();
+        assert_eq!(live(&notebook, &[]), ["Bill"]);
+    }
+
+    #[test]
+    fn deleting_asks_first_when_pages_go_with_it_or_it_is_forever() {
+        let (_folder, notebook, house) = with_house();
+        create(&notebook, ItemKind::Note, "Shelves", Some(&house));
+        create(&notebook, ItemKind::Note, "Plan", Some(&house));
+        create(&notebook, ItemKind::Note, "Crêpes", None);
+        let rows = main_rows(&notebook, &[]);
+        assert_eq!(
+            rows[0].deletion_question.as_deref(),
+            Some("Delete “House” and its 2 pages?")
+        );
+        assert_eq!(rows[1].deletion_question, None);
+        notebook.move_to_recently_deleted(&rows[1].item.id).unwrap();
+        assert_eq!(
+            deleted(&notebook)[0].deletion_question.as_deref(),
+            Some("Delete “Crêpes” forever?")
+        );
     }
 
     #[test]
     fn pages_and_their_text_are_kept_after_reopening() {
         let folder = tempfile::tempdir().unwrap();
         let notebook = open(&folder);
-        let recipe = notebook.create_page(PageKind::Note, "Recipe").unwrap();
-        let plan = notebook.create_page(PageKind::Whiteboard, "Plan").unwrap();
+        let recipe = create(&notebook, ItemKind::Note, "Recipe", None);
+        create(&notebook, ItemKind::Whiteboard, "Plan", None);
         let note = notebook.open_note(&recipe.id).unwrap();
         note.set_text("# Crêpes\n\neggs 🥚").unwrap();
         note.set_text("# Crêpes\n\nmilk, eggs 🥚🥚").unwrap();
-        notebook.rename_page(&recipe.id, "Crêpes").unwrap();
+        notebook.rename_item(&recipe.id, "Crêpes").unwrap();
         drop((note, notebook));
 
         let notebook = open(&folder);
-        let renamed = Page {
-            name: "Crêpes".to_owned(),
-            ..recipe
-        };
-        assert_eq!(
-            notebook.pages_newest_first().unwrap(),
-            [plan, renamed.clone()]
-        );
-        let note = notebook.open_note(&renamed.id).unwrap();
+        assert_eq!(live(&notebook, &[]), ["Plan", "Crêpes"]);
+        let note = notebook.open_note(&recipe.id).unwrap();
         assert_eq!(note.text(), "# Crêpes\n\nmilk, eggs 🥚🥚");
     }
 
@@ -168,8 +323,8 @@ mod tests {
     fn long_typing_sessions_survive_merging_their_changes() {
         let folder = tempfile::tempdir().unwrap();
         let notebook = open(&folder);
-        let first = notebook.create_page(PageKind::Note, "First").unwrap();
-        let other = notebook.create_page(PageKind::Note, "Other").unwrap();
+        let first = create(&notebook, ItemKind::Note, "First", None);
+        let other = create(&notebook, ItemKind::Note, "Other", None);
         notebook
             .open_note(&other.id)
             .unwrap()
@@ -200,10 +355,10 @@ mod tests {
         .unwrap();
         for _ in 0..2 {
             let notebook = open(&folder);
-            let pages = notebook.pages_newest_first().unwrap();
-            assert_eq!(pages.len(), 1);
-            assert_eq!(pages[0].name, "Whiteboard");
-            let board = notebook.open_whiteboard(&pages[0].id).unwrap();
+            let rows = main_rows(&notebook, &[]);
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].item.name, "Whiteboard");
+            let board = notebook.open_whiteboard(&rows[0].item.id).unwrap();
             assert_eq!(board.stroke_ids().len(), 3);
         }
     }
