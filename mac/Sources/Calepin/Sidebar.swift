@@ -73,7 +73,14 @@ struct Sidebar: View {
         self.row(row)
       } else {
         self.row(row)
-          .onDrag { state.startDragging(row.item) }
+          .onDrag {
+            state.startDragging(row.item)
+          } preview: {
+            label(row)
+              .frame(width: 216)
+              .background(Color(nsColor: .page), in: RoundedRectangle(cornerRadius: 7))
+              .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: .line)))
+          }
           .onDrop(
             of: [.calepinItem], delegate: RowDrop(state: state, folderId: row.dropFolderId))
       }
@@ -83,21 +90,24 @@ struct Sidebar: View {
   private func row(_ row: Row) -> some View {
     let isHighlighted =
       row.item.id == state.selectedPage?.id || row.item.id == state.hoveredFolderId
-    return ItemLabel(
-      name: row.item.name, pageCount: row.pageCount, preview: state.previews[row.item.id]
-    )
-    .background(
-      Color(nsColor: isHighlighted ? .selected : .clear), in: RoundedRectangle(cornerRadius: 7)
-    )
-    .onTapGesture {
-      state.activate(row.item)
-      isListFocused = true
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isButton)
-    .padding(.leading, 10 + 14 * CGFloat(row.depth))
-    .padding(.trailing, 10)
-    .contextMenu { ItemMenu(state: state, row: row) }
+    return label(row)
+      .background(
+        Color(nsColor: isHighlighted ? .selected : .clear), in: RoundedRectangle(cornerRadius: 7)
+      )
+      .onTapGesture {
+        state.activate(row.item)
+        isListFocused = true
+      }
+      .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(.isButton)
+      .padding(.leading, 10 + 14 * CGFloat(row.depth))
+      .padding(.trailing, 10)
+      .contextMenu { ItemMenu(state: state, row: row) }
+  }
+
+  private func label(_ row: Row) -> ItemLabel {
+    ItemLabel(
+      name: row.item.name, pageCount: row.pageCount, preview: state.previews[row.item.id])
   }
 
   private func createButton(_ title: String, kind: ItemKind) -> some View {

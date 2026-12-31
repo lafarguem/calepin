@@ -28,7 +28,7 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - Folder: its name in bold, with its page count in faint on the right. It opens in place, with its contents just below it, indented by 20 on Android and 14 on the Mac. Folders can hold folders and come before pages.
 - "Recently deleted", in faint, ends the list when it holds something, and opens in place like a folder.
 - Actions on a row are in its context menu on the Mac, and in a sheet at the bottom after a long press on Android.
-- Dragging a row onto a folder, or onto anything in it, moves it there; dropping it among the pages outside folders takes it out. The folder it would land in has the selected colour. On Android a long press starts the drag, and the row floats just above the finger.
+- Dragging a row onto a folder, or onto anything in it, moves it there; dropping it among the pages outside folders takes it out. The folder it would land in has the selected colour. The dragged row is a card on the page colour with a thin border. On Android a short hold of 200 ms starts the drag, and the card floats just above the finger.
 - Deleting asks first only when a folder takes pages with it, or when it is forever.
 
 ## Search
