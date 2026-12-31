@@ -2,7 +2,6 @@ package calepin.app
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,24 +21,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import calepin.core.Note
 import calepin.core.linkDraft
 import calepin.core.linkToPageNamed
+import kotlin.math.ceil
 
 private val NOTE_MARGIN = 22.dp
-private val TOOLS_HEIGHT = 76.dp
+val PEN_BAR_SPACE = 76.dp
 
 @Composable
 fun NoteScreen(name: String, note: Note, state: NotebookState) {
@@ -70,19 +74,22 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
             val sketchWidth = maxWidth - NOTE_MARGIN * 2
             val focus = LocalFocusManager.current
             val rowHeight = with(LocalDensity.current) { textStyle.fontSize.toDp() * 1.5f }
+            val scope = rememberCoroutineScope()
+            val scroll = rememberScrollState()
             val sketches = remember(field, sketchWidth, rowHeight) {
-                NoteSketches(field, state, rowHeight) { state.openSketch(note, it, sketchWidth) }
+                NoteSketches(field, state, rowHeight, scope) { state.openSketch(note, it, sketchWidth) }
             }
+            LaunchedEffect(sketches) { sketches.removeBlank() }
             BackHandler(enabled = sketches.isPenOn) {
-                sketches.turnPenOff()
+                sketches.removeBlank()
                 state.save(note, field.text.toString())
                 state.close()
             }
             Column(
                 Modifier
-                    .padding(bottom = if (sketches.isPenOn) TOOLS_HEIGHT else 0.dp)
-                    .verticalScroll(rememberScrollState(), enabled = !sketches.isPenOn)
-                    .padding(horizontal = NOTE_MARGIN),
+                    .verticalScroll(scroll, enabled = !sketches.isPenOn)
+                    .padding(horizontal = NOTE_MARGIN)
+                    .padding(bottom = PEN_BAR_SPACE),
             ) {
                 Text(
                     name,
@@ -99,10 +106,12 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = screenHeight)
+                            .movedBySketches(sketches) { links.textLayout() }
                             .then(remember(links, colours) { links.modifier(colours) }),
                         textStyle = textStyle,
-                        cursorBrush = SolidColor(colours.ink),
+                        cursorBrush = caretBrush(colours.ink, rowHeight),
                         onTextLayout = { links.textLayout = it },
+                        inputTransformation = sketches,
                         outputTransformation = remember(sketches, colours) {
                             MarkdownStyling(
                                 state.notebook::markdownSpans,
@@ -111,27 +120,19 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
                             )
                         },
                     )
-                    SketchLayer(sketches) { links.textLayout() }
+                    SketchLayer(sketches, scroll) { links.textLayout() }
                 }
             }
-            SketchControls(sketches) {
-                focus.clearFocus()
-                sketches.turnPenOn()
-            }
+            PenBar(
+                sketches,
+                turnPenOn = {
+                    focus.clearFocus()
+                    sketches.turnPenOn()
+                },
+                Modifier.align(Alignment.BottomEnd).padding(4.dp),
+            )
         }
         LinkSuggestions(field, state)
-    }
-}
-
-@Composable
-private fun BoxScope.SketchControls(sketches: NoteSketches, turnPenOn: () -> Unit) {
-    val corner = Modifier.align(Alignment.BottomEnd).padding(end = 8.dp, bottom = 8.dp)
-    if (sketches.isPenOn) {
-        BoardTools(sketches.tool, { sketches.tool = it }, sketches::undo, sketches::redo, corner) {
-            PenSwitch(isOn = true, sketches::turnPenOff)
-        }
-    } else {
-        Box(corner.padding(4.dp)) { PenSwitch(isOn = false, turnPenOn) }
     }
 }
 
@@ -162,5 +163,19 @@ private fun LinkSuggestions(field: TextFieldState, state: NotebookState) {
             }
         },
         nothingFound = {},
+    )
+}
+
+// WHY: Compose draws the caret as tall as the line, which is much taller than the letters
+@Composable
+private fun caretBrush(colour: Color, rowHeight: Dp): Brush {
+    val rowHeightPx = with(LocalDensity.current) { ceil(rowHeight.toPx()) }
+    return Brush.verticalGradient(
+        0.12f to Color.Transparent,
+        0.12f to colour,
+        0.88f to colour,
+        0.88f to Color.Transparent,
+        endY = rowHeightPx,
+        tileMode = TileMode.Repeated,
     )
 }

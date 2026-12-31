@@ -519,24 +519,27 @@ mod tests {
         assert_eq!(note.first_line(), "Oak");
 
         let sketch = note.open_sketch(&insertion.sketch).unwrap();
-        assert_eq!(sketch.sketch_layout(300.0).height, 140.0);
+        let full_size = sketch.sketch_viewport(700.0);
+        assert_eq!(sketch.sketch_height(full_size, 0.0), 140.0);
+        assert_eq!(sketch.sketch_height(full_size, 200.0), 200.0);
         let at = |x: f32, y: f32| Sample {
             position: Position { x, y },
             time: Duration::ZERO,
         };
         sketch.touch_down(Tool::Pen, at(10.0, 10.0));
         sketch.touch_move(at(590.0, 400.0));
+        assert_eq!(sketch.sketch_height(full_size, 0.0), 450.0);
         sketch.touch_up().unwrap();
 
         let reopened = || {
             let note = notebook.open_note(&page.id).unwrap();
             note.open_sketch(&insertion.sketch).unwrap()
         };
-        let wide = reopened().sketch_layout(700.0);
-        assert_eq!((wide.viewport.scale, wide.height), (1.0, 450.0));
-        let narrow = reopened().sketch_layout(300.0);
-        assert!((0.45..0.51).contains(&narrow.viewport.scale));
-        assert!(narrow.height < 260.0);
+        assert_eq!(reopened().sketch_viewport(700.0), full_size);
+        assert_eq!(reopened().sketch_height(full_size, 0.0), 450.0);
+        let narrow = reopened().sketch_viewport(300.0);
+        assert!((0.45..0.51).contains(&narrow.scale));
+        assert!(reopened().sketch_height(narrow, 0.0) < 260.0);
 
         notebook.move_to_recently_deleted(&page.id).unwrap();
         assert!(!reopened().is_empty());

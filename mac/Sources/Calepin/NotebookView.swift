@@ -37,14 +37,8 @@ struct NotebookView: View {
     case .note(let note):
       NotePage(state: state, name: state.selectedPage?.name ?? "", note: note)
         .overlay(alignment: .bottomTrailing) {
-          Group {
-            if state.isPenOn {
-              BoardTools(state: state, isInNote: true)
-            } else {
-              PenSwitch(state: state).padding(4)
-            }
-          }
-          .padding(EdgeInsets(top: 0, leading: 0, bottom: 28, trailing: 20))
+          PenBar(state: state)
+            .padding(EdgeInsets(top: 0, leading: 0, bottom: 28, trailing: 20))
         }
     case .whiteboard(let boardView):
       BoardCanvas(boardView: boardView, tool: state.tool)
@@ -60,8 +54,36 @@ struct NotebookView: View {
 }
 
 private struct BoardTools: View {
+  let state: NotebookState
+
+  var body: some View {
+    ToolButtons(state: state)
+      .padding(4)
+      .floating(in: Capsule())
+  }
+}
+
+private struct PenBar: View {
+  let state: NotebookState
+
+  var body: some View {
+    HStack(spacing: 4) {
+      if state.isPenOn {
+        ToolButtons(state: state)
+          .transition(.scale(scale: 0.7, anchor: .trailing).combined(with: .opacity))
+      }
+      PenSwitch(state: state)
+    }
+    .padding(4)
+    .background {
+      Color.clear.floating(in: Capsule()).opacity(state.isPenOn ? 1 : 0)
+    }
+    .animation(.smooth(duration: 0.3), value: state.isPenOn)
+  }
+}
+
+private struct ToolButtons: View {
   @Bindable var state: NotebookState
-  var isInNote = false
 
   var body: some View {
     HStack(spacing: 4) {
@@ -69,12 +91,8 @@ private struct BoardTools: View {
       button("Eraser", .eraser, isActive: state.tool == .eraser) { state.tool = .eraser }
       button("Undo", .undo, isActive: false, action: state.undo)
       button("Redo", .redo, isActive: false, action: state.redo)
-      if isInNote {
-        PenSwitch(state: state)
-      }
     }
-    .padding(4)
-    .floating(in: Capsule())
+    .animation(.smooth(duration: 0.2), value: state.tool)
   }
 
   private func button(

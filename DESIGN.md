@@ -60,9 +60,11 @@ Both backgrounds have slightly rounded corners and must stay obvious in dark mod
 ## Notes and whiteboards
 
 - A note shows its name, then its text. Sketches sit between paragraphs on the page itself, without a frame.
-- A faint scribble at the bottom right switches the pen on and off. With the pen off, a finger or click only scrolls and types, and sketches are pictures. With the pen on, it only draws.
+- A faint scribble at the bottom right switches the pen on and off. With the pen off, a finger or click only scrolls and types, and sketches are pictures. With the pen on, one finger only draws; on Android two fingers scroll the note and a two-finger tap undoes.
 - While the pen is on, the scribble is page on ink and ends the bar of whiteboard tools, and every sketch has a thin border in the symbol colour. Tapping the text starts a sketch below that line. A note without a sketch gets one below the line being written. Sketches left blank disappear when the pen goes off.
-- A sketch is as wide as the text and grows downwards while drawing. One drawn on a wider screen shrinks to fit.
+- A sketch is as wide as the text and grows downwards while drawing, never shrinking under the hand. One drawn on a wider screen shrinks to fit.
+- Nothing about a sketch jumps: the scribble widens into the bar, borders fade, and a sketch opens, grows and folds away while the text below slides, all in about a third of a second.
+- The caret is as tall as the letters and never sits beside a sketch. Deleting next to a sketch first selects it, with an ink border; deleting again removes it.
 - Whiteboard tools float at the bottom centre in a rounded bar: pen, eraser, undo, redo, as thin line icons. The active tool has the selected colour behind it.
 - Strokes use ink on page. The feel of drawing does not change.
 
