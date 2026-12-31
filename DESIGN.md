@@ -24,18 +24,19 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - Note: its name, with its first line below in faint, cut to one line.
 - Whiteboard: its name, with a small picture of the whole drawing on the right, ink on a rounded tile with a thin border.
 - No icons and no dividers.
-- "+ Note" and "+ Whiteboard" sit at the bottom on both platforms, in faint on Android. Android adds "+ Folder"; the Mac makes folders from the File menu.
+- Mac: "+ Note" and "+ Whiteboard" sit at the bottom, and folders are made from the File menu.
+- Android: one round "+" sits at the bottom right, beside the search field. It opens a sheet to choose a note, a whiteboard or a folder.
 - Folder: its name in bold, with its page count in faint on the right. It opens in place, with its contents just below it, indented by 20 on Android and 14 on the Mac. Folders can hold folders and come before pages.
 - "Recently deleted", in faint, ends the list when it holds something, and opens in place like a folder.
 - Actions on a row are in its context menu on the Mac, and in a sheet at the bottom after a long press on Android.
-- Dragging a row onto a folder, or onto anything in it, moves it there; dropping it among the pages outside folders takes it out. The folder it would land in has the selected colour. The dragged row is a card on the page colour with a thin border. On Android a short hold of 200 ms starts the drag, and the card floats just above the finger.
+- Dragging a row onto a folder, or onto anything in it, moves it there; dropping it among the pages outside folders takes it out. The folder it would land in has the selected colour. The dragged row is a card on the page colour with a thin border. On Android a short hold of 200 ms starts the drag, and the card shrinks slightly and stays under the finger.
 - Deleting asks first only when a folder takes pages with it, or when it is forever.
 
 ## Search
 
 - Search covers the names of all pages and the text of notes, and ignores case and accents. Pages whose name matches come first. A note shows the line that matches.
 - Mac: ⌘K or the magnifier at the top right of the sidebar opens a floating panel.
-- Android: a search field sits above the "+" buttons, and stays just above the keyboard while typing.
+- Android: a search field sits at the bottom, beside "+", and stays just above the keyboard while typing.
 
 ## Dialogs
 

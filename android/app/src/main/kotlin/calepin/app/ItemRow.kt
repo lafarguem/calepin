@@ -1,5 +1,6 @@
 package calepin.app
 
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -35,7 +36,11 @@ fun ItemRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(enabled = !isDragged, onClick = activate)
+            .clickable(
+                interactionSource = null,
+                indication = if (isDragged) null else LocalIndication.current,
+                onClick = activate,
+            )
             .then(modifier)
             .heightIn(min = 66.dp)
             .padding(start = 24.dp + 20.dp * depth, top = 9.dp, end = 20.dp, bottom = 9.dp),
