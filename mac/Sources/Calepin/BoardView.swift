@@ -4,8 +4,11 @@ import CalepinCore
 final class BoardView: NSView {
   var tool = Tool.pen
   var onChange: () -> Void = {}
+  var onPress: () -> Void = {}
+  var onFocusChange: (Bool) -> Void = { _ in }
 
   private let board: Board
+  private let isSketch: Bool
   private let paper = CALayer()
   private let content = CALayer()
   private let liveStroke = CAShapeLayer()
@@ -15,8 +18,9 @@ final class BoardView: NSView {
 
   override var isFlipped: Bool { true }
 
-  init(board: Board) {
+  init(board: Board, isSketch: Bool = false) {
     self.board = board
+    self.isSketch = isSketch
     super.init(frame: .zero)
     paper.isGeometryFlipped = true
     content.anchorPoint = .zero
@@ -38,6 +42,30 @@ final class BoardView: NSView {
     applyColors()
   }
 
+  override var acceptsFirstResponder: Bool { isSketch }
+
+  override func becomeFirstResponder() -> Bool {
+    onFocusChange(true)
+    return true
+  }
+
+  override func resignFirstResponder() -> Bool {
+    onFocusChange(false)
+    return true
+  }
+
+  override func resetCursorRects() {
+    addCursorRect(bounds, cursor: .arrow)
+  }
+
+  var isEmpty: Bool { board.isEmpty() }
+
+  func fitSketch(width: CGFloat) -> CGFloat {
+    let layout = board.sketchLayout(width: Float(width))
+    show(layout.viewport)
+    return CGFloat(layout.height)
+  }
+
   func undo() {
     alertOnFailure(board.undo)
     showSavedStrokes()
@@ -55,6 +83,7 @@ final class BoardView: NSView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    onPress()
     show(board.touchDown(tool: tool, sample: sample(event)))
   }
 
@@ -70,6 +99,7 @@ final class BoardView: NSView {
   }
 
   override func scrollWheel(with event: NSEvent) {
+    guard !isSketch else { return super.scrollWheel(with: event) }
     let focus = screenPosition(event)
     let moved = Position(
       x: focus.x + Float(event.scrollingDeltaX),
@@ -79,13 +109,18 @@ final class BoardView: NSView {
   }
 
   override func magnify(with event: NSEvent) {
+    guard !isSketch else { return super.magnify(with: event) }
     let focus = screenPosition(event)
     moveViewport(from: focus, to: focus, zoom: Float(1 + event.magnification))
   }
 
   private func moveViewport(from before: Position, to after: Position, zoom: Float) {
-    viewport = viewportTransformed(
-      viewport: viewport, focusBefore: before, focusAfter: after, zoom: zoom)
+    show(
+      viewportTransformed(viewport: viewport, focusBefore: before, focusAfter: after, zoom: zoom))
+  }
+
+  private func show(_ viewport: Viewport) {
+    self.viewport = viewport
     withoutAnimation {
       content.setAffineTransform(
         CGAffineTransform(

@@ -4,10 +4,11 @@ import SwiftUI
 
 @MainActor
 @Observable
-final class LinkSuggestions {
-  var search: SearchState?
+final class NotePanels {
+  var linkSearch: SearchState?
   var draftFrame = CGRect.zero
-  @ObservationIgnored var choose: (Item) -> Void = { _ in }
+  @ObservationIgnored var chooseLink: (Item) -> Void = { _ in }
+  @ObservationIgnored var addSketch: () -> Void = {}
 }
 
 struct LinkSuggestionsPanel: View {

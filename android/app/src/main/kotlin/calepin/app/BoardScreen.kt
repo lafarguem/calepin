@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -23,7 +25,13 @@ import calepin.core.Tool
 @Composable
 fun BoardScreen(state: BoardState) {
     Box {
-        BoardCanvas(state)
+        BoardCanvas(
+            state,
+            Modifier
+                .fillMaxSize()
+                .background(LocalColours.current.page)
+                .pointerInput(state) { detectBoardGestures(state) },
+        )
         BoardTools(
             state,
             Modifier
@@ -35,7 +43,7 @@ fun BoardScreen(state: BoardState) {
 }
 
 @Composable
-private fun BoardTools(state: BoardState, modifier: Modifier) {
+fun BoardTools(state: BoardState, modifier: Modifier) {
     val colours = LocalColours.current
     Row(
         modifier

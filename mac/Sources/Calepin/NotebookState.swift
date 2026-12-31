@@ -53,6 +53,7 @@ final class NotebookState {
   private(set) var previews: [String: PagePreview] = [:]
   private(set) var openedPage: OpenedPage?
   var search: SearchState?
+  var activeSketch: BoardView?
 
   let notebook: Notebook
   private var expandedFolderIds: Set<String> = []
@@ -206,22 +207,27 @@ final class NotebookState {
   }
 
   func undo() {
-    if case .whiteboard(let boardView) = openedPage {
-      boardView.undo()
+    if let activeBoard {
+      activeBoard.undo()
     } else {
       NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)
     }
   }
 
   func redo() {
-    if case .whiteboard(let boardView) = openedPage {
-      boardView.redo()
+    if let activeBoard {
+      activeBoard.redo()
     } else {
       NSApp.sendAction(Selector(("redo:")), to: nil, from: nil)
     }
   }
 
+  private var activeBoard: BoardView? {
+    if case .whiteboard(let boardView) = openedPage { boardView } else { activeSketch }
+  }
+
   private func select(_ page: Item?) throws {
+    activeSketch = nil
     selectedPage = page
     openedPage = nil
     openedPage = try page.flatMap(open)
