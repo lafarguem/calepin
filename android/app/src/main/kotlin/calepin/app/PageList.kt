@@ -1,5 +1,6 @@
 package calepin.app
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -8,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row as RowLayout
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -19,8 +19,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.clearText
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,18 +47,34 @@ fun PageList(state: NotebookState) {
     var question by remember { mutableStateOf<Question?>(null) }
     var showsRecentlyDeleted by remember { mutableStateOf(false) }
     val drag = remember(state) { RowDrag(state) }
+    val query = rememberTextFieldState()
+    val isSearching by remember { derivedStateOf { query.text.isNotBlank() } }
+    val search = remember(isSearching) { if (isSearching) state.newSearch() else null }
+    BackHandler(enabled = isSearching) { query.clearText() }
     val ask = { asked: Question -> question = asked }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            state = state.listPosition,
-            reverseLayout = true,
-            contentPadding = PaddingValues(top = UNTOUCHABLE_TOP),
-        ) {
-            itemRows(state.rows, state, drag, ask)
-            if (state.recentlyDeletedRows.isNotEmpty()) {
-                if (showsRecentlyDeleted) itemRows(state.recentlyDeletedRows, state, drag, ask)
-                item { RecentlyDeletedHeader { showsRecentlyDeleted = !showsRecentlyDeleted } }
+        if (search == null) {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                state = state.listPosition,
+                reverseLayout = true,
+                contentPadding = PaddingValues(top = UNTOUCHABLE_TOP),
+            ) {
+                itemRows(state.rows, state, drag, ask)
+                if (state.recentlyDeletedRows.isNotEmpty()) {
+                    if (showsRecentlyDeleted) itemRows(state.recentlyDeletedRows, state, drag, ask)
+                    item { RecentlyDeletedHeader { showsRecentlyDeleted = !showsRecentlyDeleted } }
+                }
+            }
+        } else {
+            FoundPages(
+                search,
+                query.text.toString(),
+                Modifier.weight(1f),
+                PaddingValues(top = UNTOUCHABLE_TOP),
+                state::activate,
+            ) {
+                Text("Nothing found", Modifier.padding(24.dp, 16.dp), LocalColours.current.faint)
             }
         }
         RowLayout(
@@ -63,11 +82,7 @@ fun PageList(state: NotebookState) {
             Arrangement.spacedBy(8.dp),
             Alignment.CenterVertically,
         ) {
-            SearchBar(
-                Modifier.weight(1f).clip(CircleShape).clickable(onClick = state::startSearch),
-            ) {
-                Text("Search", color = LocalColours.current.faint, fontSize = 16.sp)
-            }
+            SearchField(query, Modifier.weight(1f))
             CreateButton { question = Question.Create }
         }
     }
@@ -143,18 +158,5 @@ private fun CreateButton(onClick: () -> Unit) {
         Alignment.Center,
     ) {
         Icon(ControlIcon.PLUS, colours.ink, 22.dp)
-    }
-}
-
-@Composable
-fun SearchBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
-    val colours = LocalColours.current
-    RowLayout(
-        modifier.background(colours.side, CircleShape).padding(16.dp, 13.dp),
-        Arrangement.spacedBy(12.dp),
-        Alignment.CenterVertically,
-    ) {
-        Icon(ControlIcon.SEARCH, colours.faint, 20.dp)
-        content()
     }
 }

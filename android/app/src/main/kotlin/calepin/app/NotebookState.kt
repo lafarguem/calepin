@@ -40,37 +40,21 @@ class NotebookState(val notebook: Notebook) {
         private set
     var openedPage by mutableStateOf<OpenedPage?>(null)
         private set
-    var search by mutableStateOf<SearchState?>(null)
-        private set
     var failure by mutableStateOf<StorageException?>(null)
         private set
     val listPosition = LazyListState()
     val previews = mutableStateMapOf<String, PagePreview>()
     private val expandedFolderIds = mutableSetOf<String>()
-    private val openedItems = mutableListOf<Item>()
     private var refreshPreviewOnClose: () -> Unit = {}
 
     init {
         refreshRows()
     }
 
-    fun startSearch() {
-        search = newSearch()
-    }
-
     fun newSearch(): SearchState? {
         var created: SearchState? = null
         reportFailure { created = SearchState(notebook.search(), ::picture) }
         return created
-    }
-
-    fun closeSearch() {
-        search = null
-    }
-
-    fun openFound(page: Item) = reportFailure {
-        closeSearch()
-        open(page)
     }
 
     fun activate(item: Item) = reportFailure {
@@ -87,11 +71,9 @@ class NotebookState(val notebook: Notebook) {
         notebook.item(id)?.let(::open)
     }
 
-    fun close() = reportFailure {
+    fun close() {
         refreshPreviewOnClose()
         openedPage = null
-        openedItems.removeAt(openedItems.lastIndex)
-        if (openedItems.isNotEmpty()) open(openedItems.removeAt(openedItems.lastIndex))
     }
 
     fun create(kind: ItemKind, name: String, folderId: String?) = changeList {
@@ -152,7 +134,6 @@ class NotebookState(val notebook: Notebook) {
     private fun open(item: Item) {
         val opened = opened(item) ?: return
         openedPage = opened
-        openedItems.add(item)
         refreshPreviewOnClose = { previews[item.id] = preview(opened) }
     }
 

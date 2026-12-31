@@ -24,6 +24,7 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - Note: its name, with its first line below in faint, cut to one line.
 - Whiteboard: its name, with a small picture of the whole drawing on the right, ink on a rounded tile with a thin border.
 - No icons and no dividers.
+- Page names are unique, so links are never ambiguous: a second "Plan" becomes "Plan 2".
 - Mac: "+ Note" and "+ Whiteboard" sit at the bottom, and folders are made from the File menu.
 - Android: one round "+" sits at the bottom right, beside the search field. It opens a sheet to choose a note, a whiteboard or a folder.
 - Folder: its name in bold, with its page count in faint on the right. It opens in place, with its contents just below it, indented by 20 on Android and 14 on the Mac. Folders can hold folders and come before pages.
@@ -36,7 +37,7 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 
 - Search covers the names of all pages and the text of notes, and ignores case and accents. Pages whose name matches come first. A note shows the line that matches.
 - Mac: ⌘K or the magnifier at the top right of the sidebar opens a floating panel.
-- Android: a search field sits at the bottom, beside "+", and stays just above the keyboard while typing.
+- Android: a search field sits at the bottom, beside "+", and stays just above the keyboard while typing. The list stays until something is typed, so opening search is instant.
 
 ## Dialogs
 
@@ -53,7 +54,7 @@ The symbols stay visible in all of them.
 Both backgrounds have slightly rounded corners and must stay obvious in dark mode.
 
 - Typing `[[` suggests pages, found like in Search, in a floating panel: below the link on the Mac, above the keyboard on Android.
-- A click or tap opens the link. On Android, back returns to the note.
+- A click or tap opens the link. On Android, back always returns to the list.
 - A name that matches no page stays plain text. Renaming a page updates the links to it.
 
 ## Notes and whiteboards

@@ -4,7 +4,7 @@ use parking_lot::Mutex;
 use rusqlite::params;
 
 use crate::board::Board;
-use crate::index::{Index, ItemKind};
+use crate::index::{Entry, Index, ItemKind, Tree};
 use crate::item_list::{Destination, Item, ListDirection, RowBuilder, RowLists, destinations};
 use crate::links::with_renamed_links;
 use crate::markdown::{LinkedPage, MarkdownSpan, markdown_spans};
@@ -28,6 +28,8 @@ impl Notebook {
             database,
         };
         notebook.adopt_whiteboard_from_version_0_1()?;
+        let tree = notebook.index.lock().tree()?;
+        notebook.number_repeated_names(&tree, tree.live_pages().rev())?;
         Ok(notebook)
     }
 
@@ -56,8 +58,12 @@ impl Notebook {
         name: &str,
         folder_id: Option<String>,
     ) -> Result<Item, StorageError> {
-        let id = self.index.lock().create(kind, name, folder_id)?;
-        let name = name.to_owned();
+        let mut index = self.index.lock();
+        let name = match kind {
+            ItemKind::Folder => name.to_owned(),
+            ItemKind::Note | ItemKind::Whiteboard => index.tree()?.unused_page_name(name, None),
+        };
+        let id = index.create(kind, &name, folder_id)?;
         Ok(Item {
             id,
             kind,
@@ -69,14 +75,18 @@ impl Notebook {
     pub fn rename_item(&self, id: &str, name: &str) -> Result<(), StorageError> {
         let mut index = self.index.lock();
         let tree = index.tree()?;
+        let name = match tree.entry(id).ok_or(StorageError::Page)?.kind {
+            ItemKind::Folder => name.to_owned(),
+            ItemKind::Note | ItemKind::Whiteboard => tree.unused_page_name(name, Some(id)),
+        };
         let is_renamed = |linked: &str| tree.page_named(linked).is_some_and(|page| page.id == id);
         for entry in tree.entries().filter(|entry| entry.kind == ItemKind::Note) {
             let note = self.open_note(&entry.id)?;
-            if let Some(text) = with_renamed_links(&note.text(), is_renamed, name) {
+            if let Some(text) = with_renamed_links(&note.text(), is_renamed, &name) {
                 note.set_text(&text)?;
             }
         }
-        index.rename(id, name)
+        index.rename(id, &name)
     }
 
     pub fn destinations(&self, id: &str) -> Result<Vec<Destination>, StorageError> {
@@ -100,6 +110,10 @@ impl Notebook {
     }
 
     pub fn restore(&self, id: &str) -> Result<(), StorageError> {
+        let tree = self.index.lock().tree()?;
+        let restored = tree.entry(id).ok_or(StorageError::Page)?;
+        let pages = tree.with_all_contents(restored).into_iter();
+        self.number_repeated_names(&tree, pages.filter(|entry| entry.kind != ItemKind::Folder))?;
         let mut index = self.index.lock();
         index.unmark_deleted(id)?;
         let tree = index.tree()?;
@@ -160,6 +174,19 @@ impl Notebook {
 }
 
 impl Notebook {
+    fn number_repeated_names<'a>(
+        &self,
+        tree: &Tree,
+        pages: impl Iterator<Item = &'a Entry>,
+    ) -> Result<(), StorageError> {
+        for page in pages {
+            if tree.unused_page_name(&page.name, Some(&page.id)) != page.name {
+                self.rename_item(&page.id, &page.name)?;
+            }
+        }
+        Ok(())
+    }
+
     fn adopt_whiteboard_from_version_0_1(&self) -> Result<(), StorageError> {
         let exists = self
             .database
@@ -441,6 +468,41 @@ mod tests {
         assert!(is_linked());
         notebook.move_to_recently_deleted(&plan.id).unwrap();
         assert!(!is_linked());
+    }
+
+    #[test]
+    fn a_link_opens_the_chosen_page_even_when_two_were_given_the_same_name() {
+        let (folder, notebook, house) = with_house();
+        let first = create(&notebook, ItemKind::Note, "Plan", None);
+        let second = create(&notebook, ItemKind::Whiteboard, "Plan", Some(&house));
+        let third = create(&notebook, ItemKind::Note, "Draft", None);
+        notebook.rename_item(&third.id, "Plan").unwrap();
+        notebook.rename_item(&third.id, "Plan 3").unwrap();
+        assert_eq!(
+            live(&notebook, &[&house]),
+            ["House 1", "  Plan 2", "Plan 3", "Plan"]
+        );
+
+        let linked_id = |notebook: &Notebook, name: &str| {
+            let spans = notebook.markdown_spans(&format!("[[{name}]]"));
+            spans.into_iter().find_map(|span| match span.style {
+                MarkdownStyle::PageLink { page } => Some(page.id),
+                _ => None,
+            })
+        };
+        assert_eq!(linked_id(&notebook, "Plan"), Some(first.id.clone()));
+        assert_eq!(linked_id(&notebook, "Plan 2"), Some(second.id));
+
+        notebook.move_to_recently_deleted(&first.id).unwrap();
+        create(&notebook, ItemKind::Note, "Plan", None);
+        notebook.restore(&first.id).unwrap();
+        assert_eq!(linked_id(&notebook, "Plan 4"), Some(first.id.clone()));
+
+        notebook.index.lock().rename(&first.id, "Plan 3").unwrap();
+        drop(notebook);
+        let notebook = open(&folder);
+        assert_eq!(linked_id(&notebook, "Plan 3"), Some(third.id));
+        assert_eq!(linked_id(&notebook, "Plan 3 2"), Some(first.id));
     }
 
     #[test]
