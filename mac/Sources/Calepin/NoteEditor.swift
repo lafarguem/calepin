@@ -2,20 +2,36 @@ import AppKit
 import CalepinCore
 import SwiftUI
 
-struct NoteEditor: NSViewRepresentable {
+struct NotePage: View {
+  let state: NotebookState
   let name: String
   let note: Note
-  let onChange: () -> Void
+  @State private var suggestions = LinkSuggestions()
 
-  func makeCoordinator() -> NoteSaver {
-    NoteSaver(note: note, onChange: onChange)
+  var body: some View {
+    NoteEditor(state: state, name: name, note: note, suggestions: suggestions)
+      .overlay {
+        if let search = suggestions.search, !search.found.isEmpty {
+          LinkSuggestionsPanel(
+            search: search, draftFrame: suggestions.draftFrame, choose: suggestions.choose)
+        }
+      }
+  }
+}
+
+private struct NoteEditor: NSViewRepresentable {
+  let state: NotebookState
+  let name: String
+  let note: Note
+  let suggestions: LinkSuggestions
+
+  func makeCoordinator() -> NoteController {
+    NoteController(state: state, note: note, suggestions: suggestions)
   }
 
   func makeNSView(context: Context) -> NSScrollView {
-    let textView = NoteTextView(text: note.text())
-    textView.delegate = context.coordinator
     let scrollView = NSScrollView()
-    scrollView.documentView = textView
+    scrollView.documentView = context.coordinator.makeTextView()
     scrollView.hasVerticalScroller = true
     scrollView.automaticallyAdjustsContentInsets = false
     scrollView.backgroundColor = .page
@@ -39,7 +55,8 @@ final class NoteTextView: NSTextView {
   private let nameLabel = NSTextField(wrappingLabelWithString: "")
 
   convenience init(text: String) {
-    self.init(frame: .zero)
+    self.init(usingTextLayoutManager: false)
+    textContainer?.replaceLayoutManager(RoundedBackgroundLayoutManager())
     autoresizingMask = .width
     isVerticallyResizable = true
     maxSize = NSSize(width: CGFloat.infinity, height: .infinity)
@@ -51,12 +68,34 @@ final class NoteTextView: NSTextView {
     insertionPointColor = .ink
     typingAttributes = plainAttributes
     string = text
-    textStorage?.applyMarkdownStyles()
+    linkTextAttributes = [.cursor: NSCursor.pointingHand]
+    selectedTextAttributes = [
+      .backgroundColor: NSColor.selectedTextBackgroundColor, .foregroundColor: NSColor.ink,
+    ]
     nameLabel.font = .instrumentSans(size: 28, weight: .semibold)
     nameLabel.textColor = .ink
     nameLabel.isSelectable = false
     textContainer?.lineFragmentPadding = 2
     addSubview(nameLabel)
+  }
+
+  var linkDraft: LinkDraft? {
+    let selection = selectedRange()
+    guard selection.length == 0 else { return nil }
+    return CalepinCore.linkDraft(text: string, cursorUtf16: UInt32(selection.location))
+  }
+
+  func insertLink(to page: Item) {
+    guard let linkDraft else { return }
+    let draft = NSRange(Int(linkDraft.startUtf16)..<selectedRange().location)
+    insertText(linkToPageNamed(name: page.name), replacementRange: draft)
+  }
+
+  func frameInEditor(of draft: LinkDraft) -> CGRect {
+    let start = NSRange(location: Int(draft.startUtf16), length: 1)
+    let onScreen = firstRect(forCharacterRange: start, actualRange: nil)
+    guard let window, let enclosingScrollView else { return .zero }
+    return enclosingScrollView.convert(window.convertFromScreen(onScreen), from: nil)
   }
 
   override func layout() {
@@ -73,24 +112,88 @@ final class NoteTextView: NSTextView {
   }
 }
 
-@MainActor
-final class NoteSaver: NSObject, NSTextViewDelegate {
-  private let note: Note
-  private let onChange: () -> Void
+private final class RoundedBackgroundLayoutManager: NSLayoutManager {
+  override func fillBackgroundRectArray(
+    _ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor
+  ) {
+    for rect in UnsafeBufferPointer(start: rects, count: count) {
+      NSBezierPath(roundedRect: rect, xRadius: 5, yRadius: 5).fill()
+    }
+  }
+}
 
-  init(note: Note, onChange: @escaping () -> Void) {
+@MainActor
+final class NoteController: NSObject, NSTextViewDelegate {
+  private let state: NotebookState
+  private let note: Note
+  private let suggestions: LinkSuggestions
+
+  init(state: NotebookState, note: Note, suggestions: LinkSuggestions) {
+    self.state = state
     self.note = note
-    self.onChange = onChange
+    self.suggestions = suggestions
+  }
+
+  func makeTextView() -> NoteTextView {
+    let textView = NoteTextView(text: note.text())
+    applyStyles(to: textView)
+    textView.delegate = self
+    suggestions.choose = { [weak textView] page in textView?.insertLink(to: page) }
+    return textView
   }
 
   func textDidChange(_ notification: Notification) {
-    guard let textView = notification.object as? NSTextView else { return }
+    guard let textView = notification.object as? NoteTextView else { return }
     if !textView.hasMarkedText() {
-      textView.textStorage?.applyMarkdownStyles()
+      applyStyles(to: textView)
       textView.typingAttributes = plainAttributes
     }
     alertOnFailure { try note.setText(newText: textView.string) }
-    onChange()
+    state.refreshOpenedPreview()
+    refreshSuggestions(for: textView)
+  }
+
+  func textViewDidChangeSelection(_ notification: Notification) {
+    guard let textView = notification.object as? NoteTextView else { return }
+    refreshSuggestions(for: textView)
+  }
+
+  func textView(_ textView: NSTextView, clickedOnLink link: Any, at index: Int) -> Bool {
+    guard let pageId = link as? String else { return false }
+    state.openLinkedPage(id: pageId)
+    return true
+  }
+
+  func textView(_ textView: NSTextView, doCommandBy command: Selector) -> Bool {
+    guard let search = suggestions.search, let page = search.selectedPage else { return false }
+    switch command {
+    case #selector(NSResponder.moveUp): search.moveSelection(by: -1)
+    case #selector(NSResponder.moveDown): search.moveSelection(by: 1)
+    case #selector(NSResponder.insertNewline), #selector(NSResponder.insertTab):
+      (textView as? NoteTextView)?.insertLink(to: page)
+    case #selector(NSResponder.cancelOperation): suggestions.search = nil
+    default: return false
+    }
+    return true
+  }
+
+  private func applyStyles(to textView: NSTextView) {
+    textView.textStorage?.apply(state.notebook.markdownSpans(text: textView.string))
+  }
+
+  private func refreshSuggestions(for textView: NoteTextView) {
+    guard let draft = textView.linkDraft else {
+      suggestions.search = nil
+      return
+    }
+    alertOnFailure {
+      let search = try suggestions.search ?? state.newSearch()
+      if search.query != draft.query {
+        search.query = draft.query
+      }
+      suggestions.search = search
+      suggestions.draftFrame = textView.frameInEditor(of: draft)
+    }
   }
 }
 
@@ -105,10 +208,10 @@ private let plainAttributes: [NSAttributedString.Key: Any] = [
 ]
 
 extension NSTextStorage {
-  fileprivate func applyMarkdownStyles() {
+  fileprivate func apply(_ spans: [MarkdownSpan]) {
     beginEditing()
     setAttributes(plainAttributes, range: NSRange(location: 0, length: length))
-    for span in markdownSpans(text: string) {
+    for span in spans {
       apply(span.style, to: NSRange(Int(span.startUtf16)..<Int(span.endUtf16)))
     }
     endEditing()
@@ -131,8 +234,20 @@ extension NSTextStorage {
       changeFonts(in: range) { .monospacedSystemFont(ofSize: $0.pointSize, weight: .regular) }
     case .quote:
       addAttribute(.foregroundColor, value: NSColor.faint, range: range)
-    case .link:
+    case .webLink(let url):
       addAttribute(.foregroundColor, value: NSColor.webLink, range: range)
+      if let url = URL(string: url) {
+        addAttribute(.link, value: url, range: range)
+      }
+    case .pageLink(let page):
+      let background: NSColor = page.kind == .whiteboard ? .ink : .noteLink
+      addAttributes(
+        [.link: page.id, .foregroundColor: page.linkColor, .backgroundColor: background],
+        range: range)
+    case .pageLinkSymbol(let page):
+      changeFonts(in: range) { .instrumentSans(size: $0.pointSize) }
+      addAttribute(
+        .foregroundColor, value: page.linkColor.withAlphaComponent(0.5), range: range)
     case .symbol:
       changeFonts(in: range) { .instrumentSans(size: $0.pointSize) }
       addAttribute(.foregroundColor, value: NSColor.symbol, range: range)
@@ -143,5 +258,11 @@ extension NSTextStorage {
     enumerateAttribute(.font, in: range) { font, range, _ in
       addAttribute(.font, value: change(font as? NSFont ?? plainFont), range: range)
     }
+  }
+}
+
+extension LinkedPage {
+  fileprivate var linkColor: NSColor {
+    kind == .whiteboard ? .page : .ink
   }
 }

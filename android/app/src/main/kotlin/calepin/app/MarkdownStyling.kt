@@ -8,12 +8,17 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.em
+import calepin.core.ItemKind
+import calepin.core.LinkedPage
+import calepin.core.MarkdownSpan
 import calepin.core.MarkdownStyle
-import calepin.core.markdownSpans
 
-class MarkdownStyling(private val colours: Colours) : OutputTransformation {
+class MarkdownStyling(
+    private val spans: (String) -> List<MarkdownSpan>,
+    private val colours: Colours,
+) : OutputTransformation {
     override fun TextFieldBuffer.transformOutput() {
-        for (span in markdownSpans(asCharSequence().toString())) {
+        for (span in spans(asCharSequence().toString())) {
             addStyle(spanStyle(span.style), span.startUtf16.toInt(), span.endUtf16.toInt())
         }
     }
@@ -27,8 +32,14 @@ class MarkdownStyling(private val colours: Colours) : OutputTransformation {
             SpanStyle(colours.faint, textDecoration = TextDecoration.LineThrough)
         MarkdownStyle.Code -> SpanStyle(fontFamily = FontFamily.Monospace)
         MarkdownStyle.Quote -> SpanStyle(color = colours.faint)
-        MarkdownStyle.Link -> SpanStyle(color = colours.webLink)
+        is MarkdownStyle.WebLink -> SpanStyle(color = colours.webLink)
+        is MarkdownStyle.PageLink -> SpanStyle(color = colours.linkText(style.page))
+        is MarkdownStyle.PageLinkSymbol ->
+            SpanStyle(colours.linkText(style.page).copy(alpha = 0.5f), fontWeight = FontWeight.Normal)
         MarkdownStyle.Symbol ->
             SpanStyle(colours.symbol, fontWeight = FontWeight.Normal)
     }
 }
+
+private fun Colours.linkText(linked: LinkedPage) =
+    if (linked.kind == ItemKind.WHITEBOARD) page else ink

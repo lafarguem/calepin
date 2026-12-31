@@ -8,7 +8,7 @@ struct NotebookView: View {
     HStack(spacing: 0) {
       Sidebar(state: state)
       openedPage
-        .id(state.selectedPage?.id)
+        .id(state.openedPage?.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .page))
     }
@@ -35,8 +35,7 @@ struct NotebookView: View {
   private var openedPage: some View {
     switch state.openedPage {
     case .note(let note):
-      NoteEditor(
-        name: state.selectedPage?.name ?? "", note: note, onChange: state.refreshOpenedPreview)
+      NotePage(state: state, name: state.selectedPage?.name ?? "", note: note)
     case .whiteboard(let boardView):
       BoardCanvas(boardView: boardView, tool: state.tool)
         .overlay(alignment: .bottom) {

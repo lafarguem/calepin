@@ -6,6 +6,8 @@ use rusqlite::params;
 use crate::board::Board;
 use crate::index::{Index, ItemKind};
 use crate::item_list::{Destination, Item, ListDirection, RowBuilder, RowLists, destinations};
+use crate::links::with_renamed_links;
+use crate::markdown::{LinkedPage, MarkdownSpan, markdown_spans};
 use crate::note::Note;
 use crate::search::Search;
 use crate::storage::{Database, StorageError, delete_documents, open_database};
@@ -65,7 +67,16 @@ impl Notebook {
     }
 
     pub fn rename_item(&self, id: &str, name: &str) -> Result<(), StorageError> {
-        self.index.lock().rename(id, name)
+        let mut index = self.index.lock();
+        let tree = index.tree()?;
+        let is_renamed = |linked: &str| tree.page_named(linked).is_some_and(|page| page.id == id);
+        for entry in tree.entries().filter(|entry| entry.kind == ItemKind::Note) {
+            let note = self.open_note(&entry.id)?;
+            if let Some(text) = with_renamed_links(&note.text(), is_renamed, name) {
+                note.set_text(&text)?;
+            }
+        }
+        index.rename(id, name)
     }
 
     pub fn destinations(&self, id: &str) -> Result<Vec<Destination>, StorageError> {
@@ -110,6 +121,17 @@ impl Notebook {
             .collect();
         delete_documents(&self.database, &ids)?;
         index.forget(&ids)
+    }
+
+    pub fn markdown_spans(&self, text: &str) -> Vec<MarkdownSpan> {
+        let tree = self.index.lock().tree().ok();
+        markdown_spans(text, |name| {
+            let page = tree.as_ref()?.page_named(name)?;
+            Some(LinkedPage {
+                id: page.id.clone(),
+                kind: page.kind,
+            })
+        })
     }
 
     pub fn search(&self) -> Result<Search, StorageError> {
@@ -165,6 +187,7 @@ mod tests {
 
     use super::*;
     use crate::item_list::Row;
+    use crate::markdown::MarkdownStyle;
 
     fn open(folder: &TempDir) -> Notebook {
         Notebook::open(folder.path().to_str().unwrap()).unwrap()
@@ -388,6 +411,36 @@ mod tests {
             ]
         );
         assert_eq!(find("").len(), 3);
+    }
+
+    #[test]
+    fn renaming_a_page_keeps_the_links_to_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let notebook = open(&folder);
+        let plan = create(&notebook, ItemKind::Whiteboard, "Plan", None);
+        let diary = create(&notebook, ItemKind::Note, "Diary", None);
+        let note = notebook.open_note(&diary.id).unwrap();
+        note.set_text("🥚 [[Plan]], [[plan]], [[Planet]] and `[[Plan]]`")
+            .unwrap();
+        notebook.rename_item(&plan.id, "Kitchen plan").unwrap();
+        let note = notebook.open_note(&diary.id).unwrap();
+        assert_eq!(
+            note.text(),
+            "🥚 [[Kitchen plan]], [[Kitchen plan]], [[Planet]] and `[[Plan]]`"
+        );
+        assert_eq!(
+            note.first_line(),
+            "🥚 Kitchen plan, Kitchen plan, Planet and [[Plan]]"
+        );
+
+        let is_linked = || {
+            let spans = notebook.markdown_spans("[[Kitchen plan]]");
+            let is_link = |span: &MarkdownSpan| matches!(&span.style, MarkdownStyle::PageLink { page } if page.id == plan.id);
+            spans.iter().any(is_link)
+        };
+        assert!(is_linked());
+        notebook.move_to_recently_deleted(&plan.id).unwrap();
+        assert!(!is_linked());
     }
 
     #[test]

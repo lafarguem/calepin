@@ -10,6 +10,7 @@ extension NSColor {
   static let symbol = named(\.symbol)
   static let line = named(\.line)
   static let selected = named(\.selected)
+  static let noteLink = named(\.noteLink)
   static let webLink = named(\.webLink)
 
   private static func named(_ role: KeyPath<Palette, UInt32>) -> NSColor {
