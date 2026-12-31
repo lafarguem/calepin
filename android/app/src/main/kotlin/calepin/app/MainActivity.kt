@@ -29,11 +29,12 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun NotebookScreen(state: NotebookState) {
+    BackHandler(enabled = state.search != null, onBack = state::closeSearch)
     BackHandler(enabled = state.openedPage != null, onBack = state::close)
     when (val page = state.openedPage) {
         is OpenedPage.OfNote -> NoteScreen(page.name, page.note) { state.save(page.note, it) }
         is OpenedPage.OfWhiteboard -> BoardScreen(page.board)
-        null -> PageList(state)
+        null -> state.search?.let { SearchScreen(it, state::openFound) } ?: PageList(state)
     }
     state.failure?.let { failure ->
         AlertDialog(

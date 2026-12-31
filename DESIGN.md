@@ -30,6 +30,12 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - Actions on a row are in its context menu on the Mac, and in a sheet at the bottom after a long press on Android.
 - Deleting asks first only when a folder takes pages with it, or when it is forever.
 
+## Search
+
+- Search covers the names of all pages and the text of notes, and ignores case and accents. Pages whose name matches come first. A note shows the line that matches.
+- Mac: ⌘K or the magnifier at the top right of the sidebar opens a floating panel.
+- Android: a search field sits above the "+" buttons, and stays just above the keyboard while typing.
+
 ## Links in notes
 
 The symbols stay visible in all of them.

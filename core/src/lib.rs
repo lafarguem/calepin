@@ -8,6 +8,7 @@ mod note;
 mod notebook;
 mod palette;
 mod pen;
+mod search;
 mod storage;
 mod stroke;
 mod stroke_storage;
@@ -23,6 +24,7 @@ pub use note::Note;
 pub use notebook::Notebook;
 pub use palette::{Palette, palette_rgb};
 pub use pen::Sample;
+pub use search::{Search, SearchResult};
 pub use storage::StorageError;
 pub use viewport::{Viewport, viewport_identity, viewport_to_board, viewport_transformed};
 

@@ -15,6 +15,7 @@ pub enum ControlIcon {
     Eraser,
     Undo,
     Redo,
+    Search,
 }
 
 type IconLines = &'static [&'static [(f32, f32)]];
@@ -66,6 +67,25 @@ const REDO: IconLines = &[
     ],
 ];
 
+const SEARCH: IconLines = &[
+    &[
+        (15.1, 15.1),
+        (12.2, 16.8),
+        (8.8, 16.8),
+        (5.9, 15.1),
+        (4.2, 12.2),
+        (4.2, 8.8),
+        (5.9, 5.9),
+        (8.8, 4.2),
+        (12.2, 4.2),
+        (15.1, 5.9),
+        (16.8, 8.8),
+        (16.8, 12.2),
+        (15.1, 15.1),
+    ],
+    &[(15.1, 15.1), (20.0, 20.0)],
+];
+
 #[uniffi::export]
 pub fn icon_lines_on_24_unit_grid(icon: ControlIcon) -> Vec<Polyline> {
     let lines = match icon {
@@ -74,6 +94,7 @@ pub fn icon_lines_on_24_unit_grid(icon: ControlIcon) -> Vec<Polyline> {
         ControlIcon::Eraser => ERASER,
         ControlIcon::Undo => UNDO,
         ControlIcon::Redo => REDO,
+        ControlIcon::Search => SEARCH,
     };
     lines
         .iter()

@@ -1,10 +1,12 @@
 package calepin.app
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row as RowLayout
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,7 +48,10 @@ fun PageList(state: NotebookState) {
                 item { RecentlyDeletedHeader { showsRecentlyDeleted = !showsRecentlyDeleted } }
             }
         }
-        RowLayout(Modifier.fillMaxWidth().padding(top = 6.dp), Arrangement.SpaceAround) {
+        SearchBar(Modifier.clickable(onClick = state::startSearch)) {
+            Text("Search", color = LocalColours.current.faint, fontSize = 16.sp)
+        }
+        RowLayout(Modifier.fillMaxWidth(), Arrangement.SpaceAround) {
             for ((label, kind) in CREATED_KINDS) {
                 CreateButton(label) { question = Question.NewItem(label, kind, folderId = null) }
             }
@@ -62,9 +67,11 @@ private fun LazyListScope.itemRows(
 ) {
     items(rows, key = { it.item.id }) { row ->
         ItemRow(
-            row,
+            row.item.name,
             state.previews[row.item.id],
             activate = { state.activate(row.item) },
+            depth = row.depth.toInt(),
+            pageCount = row.pageCount,
             showActions = { ask(Question.Actions(row)) },
         )
     }
@@ -90,5 +97,25 @@ private fun CreateButton(label: String, onClick: () -> Unit) {
     ) {
         Icon(ControlIcon.PLUS, faint, 20.dp)
         Text(label, color = faint, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+@Composable
+fun SearchBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
+    val colours = LocalColours.current
+    RowLayout(
+        Modifier
+            .padding(horizontal = 16.dp)
+            .padding(top = 6.dp)
+            .clip(CircleShape)
+            .background(colours.side)
+            .then(modifier)
+            .fillMaxWidth()
+            .padding(16.dp, 13.dp),
+        Arrangement.spacedBy(12.dp),
+        Alignment.CenterVertically,
+    ) {
+        Icon(ControlIcon.SEARCH, colours.faint, 20.dp)
+        content()
     }
 }

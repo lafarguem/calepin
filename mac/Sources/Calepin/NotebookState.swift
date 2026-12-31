@@ -11,7 +11,7 @@ enum OpenedPage {
 enum PagePreview {
   static let pictureSize = CGSize(width: 38, height: 24)
 
-  case firstLine(String)
+  case line(String)
   case picture([Polyline])
 }
 
@@ -44,6 +44,7 @@ final class NotebookState {
   private(set) var selectedPage: Item?
   private(set) var previews: [String: PagePreview] = [:]
   private(set) var openedPage: OpenedPage?
+  var search: SearchState?
 
   private let notebook: Notebook
   private var expandedFolderIds: Set<String> = []
@@ -51,6 +52,15 @@ final class NotebookState {
   init(folder: URL) throws {
     notebook = try Notebook.open(folder: folder.path)
     try refreshRows()
+  }
+
+  func startSearch() {
+    alertOnFailure {
+      search = SearchState(search: try notebook.search()) { [weak self] page in
+        guard let self else { return nil }
+        return try? open(page).map(preview)
+      }
+    }
   }
 
   func activate(_ item: Item) {
@@ -194,7 +204,7 @@ final class NotebookState {
 
   private func preview(_ page: OpenedPage) -> PagePreview {
     switch page {
-    case .note(let note): .firstLine(note.firstLine())
+    case .note(let note): .line(note.firstLine())
     case .whiteboard(let boardView): .picture(boardView.picture(size: PagePreview.pictureSize))
     }
   }

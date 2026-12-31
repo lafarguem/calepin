@@ -18,7 +18,7 @@ import calepin.core.Row
 import calepin.core.StorageException
 
 sealed interface PagePreview {
-    class FirstLine(val text: String) : PagePreview
+    class Line(val text: String) : PagePreview
 
     class Picture(val lines: List<Polyline>) : PagePreview
 
@@ -40,6 +40,8 @@ class NotebookState(private val notebook: Notebook) {
         private set
     var openedPage by mutableStateOf<OpenedPage?>(null)
         private set
+    var search by mutableStateOf<SearchState?>(null)
+        private set
     var failure by mutableStateOf<StorageException?>(null)
         private set
     val listPosition = LazyListState()
@@ -49,6 +51,17 @@ class NotebookState(private val notebook: Notebook) {
 
     init {
         refreshRows()
+    }
+
+    fun startSearch() = reportFailure { search = SearchState(notebook.search(), ::picture) }
+
+    fun closeSearch() {
+        search = null
+    }
+
+    fun openFound(page: Item) = reportFailure {
+        closeSearch()
+        open(page)
     }
 
     fun activate(item: Item) = reportFailure {
@@ -114,6 +127,9 @@ class NotebookState(private val notebook: Notebook) {
         }
     }
 
+    private fun picture(whiteboard: Item): PagePreview? =
+        previews[whiteboard.id] ?: opened(whiteboard)?.let(::preview)
+
     private fun open(item: Item) {
         val opened = opened(item) ?: return
         openedPage = opened
@@ -128,7 +144,7 @@ class NotebookState(private val notebook: Notebook) {
     }
 
     private fun preview(page: OpenedPage): PagePreview = when (page) {
-        is OpenedPage.OfNote -> PagePreview.FirstLine(page.note.firstLine())
+        is OpenedPage.OfNote -> PagePreview.Line(page.note.firstLine())
         is OpenedPage.OfWhiteboard ->
             PagePreview.Picture(page.board.picture(PagePreview.PICTURE_SIZE))
     }
