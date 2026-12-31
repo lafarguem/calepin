@@ -3,6 +3,7 @@ package calepin.app
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -43,7 +44,7 @@ fun SearchScreen(search: SearchState, open: (Item) -> Unit) {
     val colours = LocalColours.current
     val focus = remember { FocusRequester() }
     LaunchedEffect(search) { focus.requestFocus() }
-    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(bottom = 8.dp)) {
+    Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         LazyColumn(
             modifier = Modifier.weight(1f),
             reverseLayout = true,
@@ -57,7 +58,7 @@ fun SearchScreen(search: SearchState, open: (Item) -> Unit) {
                 item { Text("Nothing found", Modifier.padding(24.dp, 16.dp), colours.faint) }
             }
         }
-        SearchBar(Modifier) {
+        SearchBar(Modifier.fillMaxWidth().padding(16.dp, 8.dp)) {
             BasicTextField(
                 state = search.query,
                 modifier = Modifier.weight(1f).focusRequester(focus),

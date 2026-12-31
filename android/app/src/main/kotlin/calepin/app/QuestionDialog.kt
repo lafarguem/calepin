@@ -26,6 +26,8 @@ import calepin.core.ItemKind
 import calepin.core.Row
 
 sealed interface Question {
+    data object Create : Question
+
     class NewItem(val label: String, val kind: ItemKind, val folderId: String?) : Question
 
     class NewName(val item: Item) : Question
@@ -37,12 +39,6 @@ sealed interface Question {
     class Delete(val item: Item, val text: String) : Question
 }
 
-val CREATED_KINDS = listOf(
-    "Note" to ItemKind.NOTE,
-    "Whiteboard" to ItemKind.WHITEBOARD,
-    "Folder" to ItemKind.FOLDER,
-)
-
 @Composable
 fun QuestionDialog(
     question: Question,
@@ -51,8 +47,9 @@ fun QuestionDialog(
     close: () -> Unit,
 ) {
     when (question) {
+        is Question.Create -> ActionSheet(close) { createActions(folderId = null, ask) }
         is Question.NewItem -> NameDialog(
-            "New ${question.label.lowercase()}",
+            question.label,
             suggestion = "",
             save = { state.create(question.kind, it, question.folderId) },
             close,
@@ -87,6 +84,13 @@ fun QuestionDialog(
 
 private class Action(val label: String, val run: () -> Unit)
 
+private fun createActions(folderId: String?, ask: (Question) -> Unit): List<Action> =
+    listOf(
+        "New note" to ItemKind.NOTE,
+        "New whiteboard" to ItemKind.WHITEBOARD,
+        "New folder" to ItemKind.FOLDER,
+    ).map { (label, kind) -> Action(label) { ask(Question.NewItem(label, kind, folderId)) } }
+
 private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): List<Action> {
     val item = row.item
     val delete = {
@@ -101,13 +105,7 @@ private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): Li
     }
     return buildList {
         if (item.kind == ItemKind.FOLDER) {
-            for ((label, kind) in CREATED_KINDS) {
-                add(
-                    Action("New ${label.lowercase()} here") {
-                        ask(Question.NewItem(label, kind, item.id))
-                    },
-                )
-            }
+            addAll(createActions(item.id, ask))
         }
         add(Action("Rename") { ask(Question.NewName(item)) })
         if (state.destinations(item).isNotEmpty()) {

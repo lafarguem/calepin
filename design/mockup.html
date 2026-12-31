@@ -42,7 +42,10 @@ h2{font-size:22px;margin:36px 0 14px}
 .mac .row.inside{margin-left:24px}
 .deleted{padding:16px 24px;font-size:14px;color:var(--faint)}
 .mac .deleted{padding:12px 20px;font-size:12px}
-.search{display:flex;align-items:center;gap:12px;min-height:48px;margin:6px 16px 0;padding:0 16px;border-radius:24px;background:var(--side);color:var(--faint);font-size:16px}
+.search{display:flex;align-items:center;gap:12px;min-height:48px;flex:1;padding:0 16px;border-radius:24px;background:var(--side);color:var(--faint);font-size:16px}
+.bottom{display:flex;gap:8px;padding:8px 16px}
+.plus{display:grid;place-items:center;width:48px;height:48px;border-radius:24px;background:var(--side)}
+.plus svg.control{width:22px;height:22px}
 .magnifier{position:absolute;right:16px;top:14px;color:var(--faint)}
 .magnifier svg.control{width:18px;height:18px}
 .search svg.control{width:20px;height:20px}
@@ -131,7 +134,7 @@ const rows = (items, open) => items.map(item => `
 const create = names => `<div class="create">${names.map(name => `<span>${control('plus')}${name}</span>`).join('')}</div>`
 const list = (items, open) => `<div class="list">${rows(items, open)}<div class="deleted">Recently deleted</div></div>`
 const phoneList = `${list([...inHouse, house, ...pagesNewestFirst])}
-  <div class="search">${control('search')}Search</div>${create(['Note', 'Whiteboard', 'Folder'])}`
+  <div class="bottom"><div class="search">${control('search')}Search</div><div class="plus">${control('plus')}</div></div>`
 const macList = open => `<div class="magnifier">${control('search')}</div>
   ${list([house, ...inHouse, ...pagesNewestFirst], open)}${create(['Note', 'Whiteboard'])}`
 const panel = `<div class="panel"><p>kitchen</p>${rows([shelves, plan], 'Kitchen shelves')}</div>`
