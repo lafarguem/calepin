@@ -84,7 +84,7 @@ impl SearchedPage {
     }
 }
 
-fn folded(text: &str) -> String {
+pub fn folded(text: &str) -> String {
     text.nfd()
         .filter(|character| !is_combining_mark(*character))
         .collect::<String>()

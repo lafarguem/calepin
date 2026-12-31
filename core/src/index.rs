@@ -3,6 +3,7 @@ use std::iter::successors;
 use loro::{LoroMap, LoroValue, ValueOrContainer};
 use uuid::Uuid;
 
+use crate::search::folded;
 use crate::storage::{Database, SavedDocument, StorageError};
 
 const DOCUMENT_ID: &str = "index";
@@ -152,6 +153,16 @@ impl Tree {
 
     pub fn entry(&self, id: &str) -> Option<&Entry> {
         self.entries.iter().find(|entry| entry.id == id)
+    }
+
+    pub fn page_named(&self, name: &str) -> Option<&Entry> {
+        let pages = || {
+            self.entries()
+                .filter(|entry| entry.kind != ItemKind::Folder && !self.is_deleted(entry))
+        };
+        pages()
+            .find(|page| page.name == name)
+            .or_else(|| pages().find(|page| folded(&page.name) == folded(name)))
     }
 
     pub fn folder(&self, entry: &Entry) -> Option<&Entry> {

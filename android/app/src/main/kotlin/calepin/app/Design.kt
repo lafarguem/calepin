@@ -55,6 +55,7 @@ class Colours(palette: Palette) {
     val symbol = opaque(palette.symbol)
     val line = opaque(palette.line)
     val selected = opaque(palette.selected)
+    val noteLink = opaque(palette.noteLink)
     val webLink = opaque(palette.webLink)
 
     private fun opaque(rgb: UInt) = Color(0xFF000000 or rgb.toLong())

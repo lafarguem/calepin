@@ -6,6 +6,13 @@ import SwiftUI
 enum OpenedPage {
   case note(Note)
   case whiteboard(BoardView)
+
+  var id: ObjectIdentifier {
+    switch self {
+    case .note(let note): ObjectIdentifier(note)
+    case .whiteboard(let boardView): ObjectIdentifier(boardView)
+    }
+  }
 }
 
 enum PagePreview {
@@ -47,7 +54,7 @@ final class NotebookState {
   private(set) var openedPage: OpenedPage?
   var search: SearchState?
 
-  private let notebook: Notebook
+  let notebook: Notebook
   private var expandedFolderIds: Set<String> = []
   private var draggedItem: Item?
 
@@ -57,10 +64,20 @@ final class NotebookState {
   }
 
   func startSearch() {
+    alertOnFailure { search = try newSearch() }
+  }
+
+  func newSearch() throws -> SearchState {
+    SearchState(search: try notebook.search()) { [weak self] page in
+      guard let self else { return nil }
+      return try? open(page).map(preview)
+    }
+  }
+
+  func openLinkedPage(id: String) {
     alertOnFailure {
-      search = SearchState(search: try notebook.search()) { [weak self] page in
-        guard let self else { return nil }
-        return try? open(page).map(preview)
+      if let page = try notebook.item(id: id) {
+        try select(page)
       }
     }
   }
@@ -106,6 +123,10 @@ final class NotebookState {
         }
       case .rename(let item):
         try notebook.renameItem(id: item.id, name: name)
+        previews.removeAll()
+        if case .note = openedPage {
+          try select(selectedPage)
+        }
       }
       try refreshRows()
     }

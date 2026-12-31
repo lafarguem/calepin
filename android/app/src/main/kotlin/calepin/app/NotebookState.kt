@@ -33,7 +33,7 @@ sealed interface OpenedPage {
     class OfWhiteboard(val board: BoardState) : OpenedPage
 }
 
-class NotebookState(private val notebook: Notebook) {
+class NotebookState(val notebook: Notebook) {
     var rows by mutableStateOf(emptyList<Row>())
         private set
     var recentlyDeletedRows by mutableStateOf(emptyList<Row>())
@@ -47,13 +47,22 @@ class NotebookState(private val notebook: Notebook) {
     val listPosition = LazyListState()
     val previews = mutableStateMapOf<String, PagePreview>()
     private val expandedFolderIds = mutableSetOf<String>()
+    private val openedItems = mutableListOf<Item>()
     private var refreshPreviewOnClose: () -> Unit = {}
 
     init {
         refreshRows()
     }
 
-    fun startSearch() = reportFailure { search = SearchState(notebook.search(), ::picture) }
+    fun startSearch() {
+        search = newSearch()
+    }
+
+    fun newSearch(): SearchState? {
+        var created: SearchState? = null
+        reportFailure { created = SearchState(notebook.search(), ::picture) }
+        return created
+    }
 
     fun closeSearch() {
         search = null
@@ -73,9 +82,16 @@ class NotebookState(private val notebook: Notebook) {
         }
     }
 
-    fun close() {
+    fun openLinkedPage(id: String) = reportFailure {
+        refreshPreviewOnClose()
+        notebook.item(id)?.let(::open)
+    }
+
+    fun close() = reportFailure {
         refreshPreviewOnClose()
         openedPage = null
+        openedItems.removeAt(openedItems.lastIndex)
+        if (openedItems.isNotEmpty()) open(openedItems.removeAt(openedItems.lastIndex))
     }
 
     fun create(kind: ItemKind, name: String, folderId: String?) = changeList {
@@ -84,7 +100,10 @@ class NotebookState(private val notebook: Notebook) {
         open(item)
     }
 
-    fun rename(item: Item, name: String) = changeList { notebook.renameItem(item.id, name) }
+    fun rename(item: Item, name: String) = changeList {
+        notebook.renameItem(item.id, name)
+        previews.clear()
+    }
 
     fun destinations(item: Item): List<Destination> = notebook.destinations(item.id)
 
@@ -133,6 +152,7 @@ class NotebookState(private val notebook: Notebook) {
     private fun open(item: Item) {
         val opened = opened(item) ?: return
         openedPage = opened
+        openedItems.add(item)
         refreshPreviewOnClose = { previews[item.id] = preview(opened) }
     }
 

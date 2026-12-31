@@ -81,7 +81,7 @@ struct SearchPanel: View {
             .foregroundStyle(Color(nsColor: .faint))
             .padding(.bottom, 20)
         } else {
-          results
+          FoundPages(search: search, maxHeight: 320, choose: close)
         }
       }
       .frame(width: 480)
@@ -91,13 +91,24 @@ struct SearchPanel: View {
     .onAppear { isQueryFocused = true }
   }
 
-  private var results: some View {
+  private func move(_ offset: Int) -> KeyPress.Result {
+    search.moveSelection(by: offset)
+    return .handled
+  }
+}
+
+struct FoundPages: View {
+  let search: SearchState
+  let maxHeight: CGFloat
+  let choose: (Item) -> Void
+
+  var body: some View {
     ScrollViewReader { scroll in
       ScrollView {
         LazyVStack(spacing: 2) {
           ForEach(Array(search.found.enumerated()), id: \.element.id) { index, found in
             Button {
-              close(found.page)
+              choose(found.page)
             } label: {
               ItemLabel(name: found.page.name, preview: found.preview)
                 .background(
@@ -109,14 +120,9 @@ struct SearchPanel: View {
         }
         .padding(EdgeInsets(top: 0, leading: 10, bottom: 10, trailing: 10))
       }
-      .frame(maxHeight: 320)
+      .frame(maxHeight: maxHeight)
       .fixedSize(horizontal: false, vertical: true)
       .onChange(of: search.selectedIndex) { scroll.scrollTo(search.selectedPage?.id) }
     }
-  }
-
-  private func move(_ offset: Int) -> KeyPress.Result {
-    search.moveSelection(by: offset)
-    return .handled
   }
 }

@@ -52,6 +52,10 @@ The symbols stay visible in all of them.
 
 Both backgrounds have slightly rounded corners and must stay obvious in dark mode.
 
+- Typing `[[` suggests pages, found like in Search, in a floating panel: below the link on the Mac, above the keyboard on Android.
+- A click or tap opens the link. On Android, back returns to the note.
+- A name that matches no page stays plain text. Renaming a page updates the links to it.
+
 ## Notes and whiteboards
 
 - A note shows its name, then its text. Sketches sit between paragraphs on the page itself, without a frame.
