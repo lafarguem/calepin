@@ -2,7 +2,7 @@ import CalepinCore
 import SwiftUI
 
 struct Sidebar: View {
-  @Bindable var state: NotebookState
+  let state: NotebookState
   @FocusState private var isListFocused: Bool
 
   var body: some View {
@@ -49,21 +49,6 @@ struct Sidebar: View {
     }
     .contextMenu {
       Button("New Folder…") { state.naming = .create(.folder, inFolder: nil) }
-    }
-    .alert(
-      state.naming?.title ?? "", isPresented: isPresent($state.naming), presenting: state.naming
-    ) { naming in
-      TextField("Name", text: $state.typedName)
-      Button("Save") { state.save(naming, name: state.typedName) }
-        .disabled(state.typedName.isEmpty)
-      Button("Cancel", role: .cancel) {}
-    }
-    .alert(
-      state.askedDeletion?.deletionQuestion ?? "", isPresented: isPresent($state.askedDeletion),
-      presenting: state.askedDeletion
-    ) { row in
-      Button("Delete", role: .destructive) { state.delete(row.item) }
-      Button("Cancel", role: .cancel) {}
     }
   }
 
@@ -115,10 +100,6 @@ struct Sidebar: View {
       .contentShape(Rectangle())
     }
     .buttonStyle(.plain)
-  }
-
-  private func isPresent<Value>(_ value: Binding<Value?>) -> Binding<Bool> {
-    Binding(get: { value.wrappedValue != nil }, set: { if !$0 { value.wrappedValue = nil } })
   }
 }
 

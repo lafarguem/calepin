@@ -1,0 +1,89 @@
+import CalepinCore
+import SwiftUI
+
+struct Dialog<Content: View>: View {
+  let title: String
+  let confirmLabel: String
+  var isConfirmEnabled = true
+  let confirm: () -> Void
+  let cancel: () -> Void
+  @ViewBuilder let content: Content
+
+  var body: some View {
+    ZStack {
+      Color.black.opacity(0.3)
+      VStack(alignment: .leading, spacing: 16) {
+        Text(title)
+          .font(.instrumentSans(size: 16, weight: .semibold))
+          .foregroundStyle(Color(nsColor: .ink))
+        content
+        HStack(spacing: 8) {
+          Spacer()
+          button("Cancel", text: .ink, background: .selected, action: cancel)
+            .keyboardShortcut(.cancelAction)
+          button(confirmLabel, text: .page, background: .ink, action: confirm)
+            .disabled(!isConfirmEnabled)
+            .opacity(isConfirmEnabled ? 1 : 0.4)
+        }
+      }
+      .padding(20)
+      .frame(width: 320)
+      .floating(in: RoundedRectangle(cornerRadius: 14))
+    }
+  }
+
+  private func button(
+    _ label: String, text: NSColor, background: NSColor, action: @escaping () -> Void
+  ) -> some View {
+    Button(action: action) {
+      Text(label)
+        .font(.instrumentSans(size: 13, weight: .semibold))
+        .foregroundStyle(Color(nsColor: text))
+        .padding(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+        .background(Color(nsColor: background), in: Capsule())
+        .contentShape(Capsule())
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+struct DeletionDialog: View {
+  let state: NotebookState
+  let row: Row
+  let question: String
+
+  var body: some View {
+    Dialog(
+      title: question, confirmLabel: "Delete", confirm: { state.delete(row.item) },
+      cancel: { state.askedDeletion = nil }, content: {})
+  }
+}
+
+struct NameDialog: View {
+  @Bindable var state: NotebookState
+  let naming: Naming
+  @FocusState private var isNameFocused: Bool
+
+  var body: some View {
+    Dialog(
+      title: naming.title, confirmLabel: "Save", isConfirmEnabled: !state.typedName.isEmpty,
+      confirm: save, cancel: { state.naming = nil },
+      content: {
+        TextField("Name", text: $state.typedName)
+          .textFieldStyle(.plain)
+          .font(.instrumentSans(size: 14))
+          .foregroundStyle(Color(nsColor: .ink))
+          .focused($isNameFocused)
+          .onSubmit(save)
+          .padding(10)
+          .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(nsColor: .symbol)))
+          .onAppear { isNameFocused = true }
+      })
+  }
+
+  private func save() {
+    if !state.typedName.isEmpty {
+      state.save(naming, name: state.typedName)
+    }
+  }
+}
