@@ -39,6 +39,7 @@ final class NotebookState {
   var typedName = ""
   var askedDeletion: Row?
   var showsRecentlyDeleted = false
+  var hoveredFolderId: String?
   private(set) var rows: [Row] = []
   private(set) var recentlyDeletedRows: [Row] = []
   private(set) var selectedPage: Item?
@@ -48,6 +49,7 @@ final class NotebookState {
 
   private let notebook: Notebook
   private var expandedFolderIds: Set<String> = []
+  private var draggedItem: Item?
 
   init(folder: URL) throws {
     notebook = try Notebook.open(folder: folder.path)
@@ -118,6 +120,31 @@ final class NotebookState {
       try notebook.moveItem(id: item.id, destination: destination)
       try refreshRows()
     }
+  }
+
+  func startDragging(_ item: Item) -> NSItemProvider {
+    draggedItem = item
+    let provider = NSItemProvider()
+    provider.registerDataRepresentation(for: .calepinItem, visibility: .ownProcess) { finish in
+      finish(Data(item.id.utf8), nil)
+      return nil
+    }
+    return provider
+  }
+
+  func dropDestination(inFolder folderId: String?) -> Destination? {
+    draggedItem.flatMap { item in
+      destinations(for: item).first { $0.folderId == folderId }
+    }
+  }
+
+  func dropDraggedItem(inFolder folderId: String?) -> Bool {
+    hoveredFolderId = nil
+    guard let draggedItem, let destination = dropDestination(inFolder: folderId) else {
+      return false
+    }
+    move(draggedItem, to: destination)
+    return true
   }
 
   func restore(_ item: Item) {

@@ -25,6 +25,7 @@ pub struct Row {
     pub depth: u32,
     pub page_count: Option<u32>,
     pub deletion_question: Option<String>,
+    pub drop_folder_id: Option<String>,
 }
 
 #[derive(uniffi::Record)]
@@ -97,6 +98,12 @@ fn row(tree: &Tree, entry: &Entry, depth: u32) -> Row {
     });
     Row {
         deletion_question: deletion_question(&item, page_count.unwrap_or(0)),
+        drop_folder_id: match entry.kind {
+            ItemKind::Folder => Some(entry.id.clone()),
+            ItemKind::Note | ItemKind::Whiteboard => {
+                tree.folder(entry).map(|folder| folder.id.clone())
+            }
+        },
         item,
         depth,
         page_count,

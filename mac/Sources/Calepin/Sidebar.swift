@@ -18,6 +18,7 @@ struct Sidebar: View {
           }
         }
       }
+      .onDrop(of: [.calepinItem], delegate: RowDrop(state: state, folderId: nil))
       .focusable()
       .focusEffectDisabled()
       .focused($isListFocused)
@@ -68,24 +69,35 @@ struct Sidebar: View {
 
   private func rows(_ rows: [Row]) -> some View {
     ForEach(rows, id: \.self) { row in
-      Button {
-        state.activate(row.item)
-        isListFocused = true
-      } label: {
-        ItemLabel(
-          name: row.item.name, pageCount: row.pageCount, preview: state.previews[row.item.id]
-        )
-        .background(
-          Color(nsColor: row.item.id == state.selectedPage?.id ? .selected : .clear),
-          in: RoundedRectangle(cornerRadius: 7)
-        )
-        .contentShape(Rectangle())
+      if row.item.isDeleted {
+        self.row(row)
+      } else {
+        self.row(row)
+          .onDrag { state.startDragging(row.item) }
+          .onDrop(
+            of: [.calepinItem], delegate: RowDrop(state: state, folderId: row.dropFolderId))
       }
-      .buttonStyle(.plain)
-      .padding(.leading, 10 + 14 * CGFloat(row.depth))
-      .padding(.trailing, 10)
-      .contextMenu { ItemMenu(state: state, row: row) }
     }
+  }
+
+  private func row(_ row: Row) -> some View {
+    let isHighlighted =
+      row.item.id == state.selectedPage?.id || row.item.id == state.hoveredFolderId
+    return ItemLabel(
+      name: row.item.name, pageCount: row.pageCount, preview: state.previews[row.item.id]
+    )
+    .background(
+      Color(nsColor: isHighlighted ? .selected : .clear), in: RoundedRectangle(cornerRadius: 7)
+    )
+    .onTapGesture {
+      state.activate(row.item)
+      isListFocused = true
+    }
+    .accessibilityElement(children: .combine)
+    .accessibilityAddTraits(.isButton)
+    .padding(.leading, 10 + 14 * CGFloat(row.depth))
+    .padding(.trailing, 10)
+    .contextMenu { ItemMenu(state: state, row: row) }
   }
 
   private func createButton(_ title: String, kind: ItemKind) -> some View {

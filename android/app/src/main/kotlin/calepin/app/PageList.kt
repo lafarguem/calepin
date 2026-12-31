@@ -24,9 +24,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import calepin.core.ControlIcon
 import calepin.core.Row
 
@@ -34,6 +40,7 @@ import calepin.core.Row
 fun PageList(state: NotebookState) {
     var question by remember { mutableStateOf<Question?>(null) }
     var showsRecentlyDeleted by remember { mutableStateOf(false) }
+    val drag = remember(state) { RowDrag(state) }
     val ask = { asked: Question -> question = asked }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         LazyColumn(
@@ -42,9 +49,9 @@ fun PageList(state: NotebookState) {
             reverseLayout = true,
             contentPadding = PaddingValues(top = UNTOUCHABLE_TOP),
         ) {
-            itemRows(state.rows, state, ask)
+            itemRows(state.rows, state, drag, ask)
             if (state.recentlyDeletedRows.isNotEmpty()) {
-                if (showsRecentlyDeleted) itemRows(state.recentlyDeletedRows, state, ask)
+                if (showsRecentlyDeleted) itemRows(state.recentlyDeletedRows, state, drag, ask)
                 item { RecentlyDeletedHeader { showsRecentlyDeleted = !showsRecentlyDeleted } }
             }
         }
@@ -63,16 +70,34 @@ fun PageList(state: NotebookState) {
 private fun LazyListScope.itemRows(
     rows: List<Row>,
     state: NotebookState,
+    drag: RowDrag,
     ask: (Question) -> Unit,
 ) {
     items(rows, key = { it.item.id }) { row ->
+        val showActions = { ask(Question.Actions(row)) }
+        val isDragged = drag.draggedId == row.item.id
+        val isTarget = drag.destination?.folderId == row.item.id
+        val colours = LocalColours.current
+        val haptics = LocalHapticFeedback.current
+        val background = when {
+            isDragged -> colours.side
+            isTarget -> colours.selected
+            else -> Color.Transparent
+        }
         ItemRow(
             row.item.name,
             state.previews[row.item.id],
             activate = { state.activate(row.item) },
             depth = row.depth.toInt(),
             pageCount = row.pageCount,
-            showActions = { ask(Question.Actions(row)) },
+            modifier = Modifier
+                .semantics { onLongClick("Actions") { showActions().let { true } } }
+                .draggableRow(row, drag, haptics, { state.move(row.item, it) }, showActions)
+                .zIndex(if (isDragged) 1f else 0f)
+                .graphicsLayer {
+                    if (isDragged) translationY = drag.distancePx - size.height * 0.8f
+                }
+                .background(background),
         )
     }
 }

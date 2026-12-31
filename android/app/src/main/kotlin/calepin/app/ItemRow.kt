@@ -2,7 +2,7 @@ package calepin.app
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,17 +28,14 @@ fun ItemRow(
     activate: () -> Unit,
     depth: Int = 0,
     pageCount: UInt? = null,
-    showActions: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
 ) {
     val colours = LocalColours.current
     Row(
         Modifier
             .fillMaxWidth()
-            .combinedClickable(
-                onClick = activate,
-                onLongClickLabel = "Actions",
-                onLongClick = showActions,
-            )
+            .clickable(onClick = activate)
+            .then(modifier)
             .heightIn(min = 66.dp)
             .padding(start = 24.dp + 20.dp * depth, top = 9.dp, end = 20.dp, bottom = 9.dp),
         Arrangement.spacedBy(12.dp),
