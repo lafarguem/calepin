@@ -31,7 +31,9 @@ private suspend fun AwaitPointerEventScope.drawUntilSecondFinger(
     state: BoardState,
 ): PointerInputChange? {
     while (true) {
-        val pressed = awaitPointerEvent().changes.filter { it.pressed }
+        val changes = awaitPointerEvent().changes
+        changes.forEach { it.consume() }
+        val pressed = changes.filter { it.pressed }
         val finger = pressed.firstOrNull() ?: return null
         if (pressed.size > 1) return pressed.last()
         finger.historical.forEach { state.touchMove(toPosition(it.position), it.uptimeMillis) }

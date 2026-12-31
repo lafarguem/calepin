@@ -60,7 +60,9 @@ Both backgrounds have slightly rounded corners and must stay obvious in dark mod
 ## Notes and whiteboards
 
 - A note shows its name, then its text. Sketches sit between paragraphs on the page itself, without a frame.
-- A faint scribble button at the bottom right adds a sketch.
+- A faint scribble button at the bottom right adds a sketch below the line being written. A sketch left blank disappears.
+- The whiteboard tools show while drawing in a sketch. On the Mac, draw on a sketch directly. On Android, tap it to start drawing, because a swipe scrolls the note. Going back to the text ends the drawing.
+- A sketch is as wide as the text and grows downwards while drawing. One drawn on a wider screen shrinks to fit.
 - Whiteboard tools float at the bottom centre in a rounded bar: pen, eraser, undo, redo, as thin line icons. The active tool has the selected colour behind it.
 - Strokes use ink on page. The feel of drawing does not change.
 

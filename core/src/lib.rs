@@ -10,12 +10,14 @@ mod notebook;
 mod palette;
 mod pen;
 mod search;
+mod sketch;
 mod storage;
 mod stroke;
 mod stroke_storage;
+mod text_position;
 mod viewport;
 
-pub use board::{Board, Tool};
+pub use board::{Board, SketchLayout, Tool};
 pub use geometry::{Outline, Position};
 pub use index::ItemKind;
 pub use item_list::{Destination, Item, ListDirection, Row, RowLists};
@@ -27,6 +29,7 @@ pub use notebook::Notebook;
 pub use palette::{Palette, palette_rgb};
 pub use pen::Sample;
 pub use search::{Search, SearchResult};
+pub use sketch::{SketchInsertion, SketchLine, new_sketch_insertion, sketch_line};
 pub use storage::StorageError;
 pub use viewport::{Viewport, viewport_identity, viewport_to_board, viewport_transformed};
 

@@ -36,6 +36,11 @@ struct NotebookView: View {
     switch state.openedPage {
     case .note(let note):
       NotePage(state: state, name: state.selectedPage?.name ?? "", note: note)
+        .overlay(alignment: .bottom) {
+          if state.activeSketch != nil {
+            BoardTools(state: state).padding(.bottom, 28)
+          }
+        }
     case .whiteboard(let boardView):
       BoardCanvas(boardView: boardView, tool: state.tool)
         .overlay(alignment: .bottom) {

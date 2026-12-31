@@ -9,6 +9,33 @@ const ERASER_RADIUS: f32 = 10.0;
 
 pub type Strokes = BTreeMap<String, Stroke>;
 
+#[derive(Clone, Copy, Debug)]
+pub struct Bounds {
+    pub min: Position,
+    pub max: Position,
+}
+
+impl Bounds {
+    pub fn around<'a>(strokes: impl Iterator<Item = &'a Stroke>) -> Option<Self> {
+        strokes
+            .flat_map(Stroke::positions)
+            .map(|position| Self {
+                min: position,
+                max: position,
+            })
+            .reduce(|a, b| Self {
+                min: Position {
+                    x: a.min.x.min(b.min.x),
+                    y: a.min.y.min(b.min.y),
+                },
+                max: Position {
+                    x: a.max.x.max(b.max.x),
+                    y: a.max.y.max(b.max.y),
+                },
+            })
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Stroke {
     pub first_sample: Sample,

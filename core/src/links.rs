@@ -3,6 +3,7 @@ use std::ops::Range;
 use pulldown_cmark::{Event, LinkType, Parser, Tag};
 
 use crate::markdown::OPTIONS;
+use crate::text_position::{byte_index, utf16_length};
 
 const OPENING: &str = "[[";
 const CLOSING: &str = "]]";
@@ -26,9 +27,8 @@ pub fn link_draft(text: &str, cursor_utf16: u32) -> Option<LinkDraft> {
     if query.contains(['\n', ']']) || is_closed {
         return None;
     }
-    let start_utf16 = before.get(..start)?.encode_utf16().count();
     Some(LinkDraft {
-        start_utf16: u32::try_from(start_utf16).ok()?,
+        start_utf16: utf16_length(before.get(..start)?),
         query: query.to_owned(),
     })
 }
@@ -62,17 +62,6 @@ pub fn with_renamed_links(
         changed.replace_range(range.clone(), new_name);
     }
     (!renamed.is_empty()).then_some(changed)
-}
-
-fn byte_index(text: &str, utf16: u32) -> usize {
-    let mut passed = 0;
-    text.char_indices()
-        .find(|(_, character)| {
-            let is_reached = passed >= utf16;
-            passed += u32::from(character.len_utf16() == 2) + 1;
-            is_reached
-        })
-        .map_or(text.len(), |(index, _)| index)
 }
 
 #[cfg(test)]

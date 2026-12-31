@@ -3,6 +3,7 @@ use std::ops::Range;
 use pulldown_cmark::{Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 
 use crate::index::ItemKind;
+use crate::sketch::is_sketch;
 
 pub const OPTIONS: Options = Options::ENABLE_STRIKETHROUGH
     .union(Options::ENABLE_TASKLISTS)
@@ -25,6 +26,7 @@ pub enum MarkdownStyle {
     WebLink { url: String },
     PageLink { page: LinkedPage },
     PageLinkSymbol { page: LinkedPage },
+    Sketch { sketch: String },
     Symbol,
 }
 
@@ -50,7 +52,20 @@ pub fn markdown_spans(
         styler.add(&event, range);
     }
     styler.add_symbols_until(text.len());
+    styler.styled.extend(sketches(text));
     to_utf16(text, styler.styled)
+}
+
+fn sketches(text: &str) -> impl Iterator<Item = (Range<usize>, MarkdownStyle)> {
+    text.char_indices()
+        .filter(|(_, character)| is_sketch(*character))
+        .map(|(start, character)| {
+            let sketch = character.to_string();
+            (
+                start..start + character.len_utf8(),
+                MarkdownStyle::Sketch { sketch },
+            )
+        })
 }
 
 struct Styler<'a, F> {
@@ -112,8 +127,10 @@ pub fn first_line_without_symbols(text: &str) -> String {
     let mut line = String::new();
     for event in Parser::new_ext(text, OPTIONS) {
         match event {
-            Event::Text(text) | Event::Code(text) => line.push_str(&text),
-            Event::SoftBreak | Event::HardBreak => break,
+            Event::Text(text) | Event::Code(text) => {
+                line.extend(text.chars().filter(|character| !is_sketch(*character)));
+            }
+            Event::SoftBreak | Event::HardBreak if !line.is_empty() => break,
             Event::End(
                 TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::CodeBlock,
             ) if !line.is_empty() => {

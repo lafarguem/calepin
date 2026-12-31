@@ -53,6 +53,10 @@ pub fn delete_documents(database: &Database, ids: &[String]) -> Result<(), Stora
     let transaction = database.transaction()?;
     for id in ids {
         delete_changes(&transaction, id)?;
+        transaction.execute(
+            "DELETE FROM changes WHERE document >= ?1 || '/' AND document < ?1 || '0'",
+            [id],
+        )?;
     }
     transaction.commit()?;
     Ok(())

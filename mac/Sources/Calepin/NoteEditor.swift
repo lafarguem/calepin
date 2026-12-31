@@ -6,14 +6,30 @@ struct NotePage: View {
   let state: NotebookState
   let name: String
   let note: Note
-  @State private var suggestions = LinkSuggestions()
+  @State private var panels = NotePanels()
 
   var body: some View {
-    NoteEditor(state: state, name: name, note: note, suggestions: suggestions)
+    NoteEditor(state: state, name: name, note: note, panels: panels)
       .overlay {
-        if let search = suggestions.search, !search.found.isEmpty {
+        if let search = panels.linkSearch, !search.found.isEmpty {
           LinkSuggestionsPanel(
-            search: search, draftFrame: suggestions.draftFrame, choose: suggestions.choose)
+            search: search, draftFrame: panels.draftFrame, choose: panels.chooseLink)
+        }
+      }
+      .overlay(alignment: .bottomTrailing) {
+        if state.activeSketch == nil {
+          Button {
+            panels.addSketch()
+          } label: {
+            IconView(icon: .sketch, size: 24)
+              .foregroundStyle(Color(nsColor: .faint))
+              .padding(12)
+              .contentShape(Rectangle())
+          }
+          .buttonStyle(.plain)
+          .accessibilityLabel("Add a sketch")
+          .help("Add a sketch")
+          .padding(EdgeInsets(top: 0, leading: 0, bottom: 30, trailing: 20))
         }
       }
   }
@@ -23,10 +39,10 @@ private struct NoteEditor: NSViewRepresentable {
   let state: NotebookState
   let name: String
   let note: Note
-  let suggestions: LinkSuggestions
+  let panels: NotePanels
 
   func makeCoordinator() -> NoteController {
-    NoteController(state: state, note: note, suggestions: suggestions)
+    NoteController(state: state, note: note, panels: panels)
   }
 
   func makeNSView(context: Context) -> NSScrollView {
@@ -52,6 +68,9 @@ final class NoteTextView: NSTextView {
     }
   }
 
+  var openSketch: (String) -> BoardView? = { _ in nil }
+  private var sketches: [String: BoardView] = [:]
+  private var sketchStarts: [String: Int] = [:]
   private let nameLabel = NSTextField(wrappingLabelWithString: "")
 
   convenience init(text: String) {
@@ -98,6 +117,70 @@ final class NoteTextView: NSTextView {
     return enclosingScrollView.convert(window.convertFromScreen(onScreen), from: nil)
   }
 
+  func apply(_ spans: [MarkdownSpan]) {
+    textStorage?.apply(spans)
+    sketchStarts = [:]
+    for span in spans {
+      if case .sketch(let sketch) = span.style {
+        sketchStarts[sketch] = Int(span.startUtf16)
+      }
+    }
+    for (sketch, view) in sketches where sketchStarts[sketch] == nil {
+      view.removeFromSuperview()
+      sketches[sketch] = nil
+    }
+    for sketch in sketchStarts.keys where sketches[sketch] == nil {
+      if let view = openSketch(sketch) {
+        sketches[sketch] = view
+        addSubview(view)
+      }
+    }
+    fitSketches()
+  }
+
+  func fitSketches() {
+    guard let textStorage, let textContainer, !sketchStarts.isEmpty else { return }
+    let width = textContainer.size.width - 2 * textContainer.lineFragmentPadding
+    guard width > 0 else { return }
+    textStorage.beginEditing()
+    for (sketch, start) in sketchStarts where start < textStorage.length {
+      guard let height = sketches[sketch]?.fitSketch(width: width) else { continue }
+      let style = NSMutableParagraphStyle()
+      style.minimumLineHeight = height
+      style.maximumLineHeight = height
+      let line = (string as NSString).paragraphRange(for: NSRange(location: start, length: 0))
+      textStorage.addAttribute(.paragraphStyle, value: style, range: line)
+    }
+    textStorage.endEditing()
+    needsLayout = true
+  }
+
+  func addSketch() {
+    let insertion = newSketchInsertion(
+      text: string, cursorUtf16: UInt32(NSMaxRange(selectedRange())))
+    insertText(
+      insertion.text, replacementRange: NSRange(location: Int(insertion.startUtf16), length: 0))
+    layoutSubtreeIfNeeded()
+    if let view = sketches[insertion.sketch] {
+      window?.makeFirstResponder(view)
+      view.scrollToVisible(view.bounds)
+    }
+  }
+
+  func removeSketch(_ sketch: String) {
+    if let line = sketchLine(text: string, sketch: sketch) {
+      insertText("", replacementRange: NSRange(Int(line.startUtf16)..<Int(line.endUtf16)))
+    }
+  }
+
+  override func setFrameSize(_ newSize: NSSize) {
+    let isNewWidth = newSize.width != frame.width
+    super.setFrameSize(newSize)
+    if isNewWidth {
+      fitSketches()
+    }
+  }
+
   override func layout() {
     let margin = NSPoint(x: 70, y: 44)
     let width = max(bounds.width - 2 * margin.x, 0)
@@ -109,6 +192,19 @@ final class NoteTextView: NSTextView {
       textContainerInset = inset
     }
     super.layout()
+    placeSketches()
+  }
+
+  private func placeSketches() {
+    guard let layoutManager, let textContainer else { return }
+    for (sketch, start) in sketchStarts where start < (string as NSString).length {
+      let glyph = layoutManager.glyphIndexForCharacter(at: start)
+      let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+      let padding = textContainer.lineFragmentPadding
+      sketches[sketch]?.frame = NSRect(
+        x: textContainerOrigin.x + padding, y: textContainerOrigin.y + line.minY,
+        width: line.width - 2 * padding, height: line.height)
+    }
   }
 }
 
@@ -126,19 +222,24 @@ private final class RoundedBackgroundLayoutManager: NSLayoutManager {
 final class NoteController: NSObject, NSTextViewDelegate {
   private let state: NotebookState
   private let note: Note
-  private let suggestions: LinkSuggestions
+  private let panels: NotePanels
 
-  init(state: NotebookState, note: Note, suggestions: LinkSuggestions) {
+  init(state: NotebookState, note: Note, panels: NotePanels) {
     self.state = state
     self.note = note
-    self.suggestions = suggestions
+    self.panels = panels
   }
 
   func makeTextView() -> NoteTextView {
     let textView = NoteTextView(text: note.text())
+    textView.openSketch = { [weak self, weak textView] sketch in
+      guard let self, let textView else { return nil }
+      return openSketch(sketch, in: textView)
+    }
     applyStyles(to: textView)
     textView.delegate = self
-    suggestions.choose = { [weak textView] page in textView?.insertLink(to: page) }
+    panels.chooseLink = { [weak textView] page in textView?.insertLink(to: page) }
+    panels.addSketch = { [weak textView] in textView?.addSketch() }
     return textView
   }
 
@@ -165,34 +266,56 @@ final class NoteController: NSObject, NSTextViewDelegate {
   }
 
   func textView(_ textView: NSTextView, doCommandBy command: Selector) -> Bool {
-    guard let search = suggestions.search, let page = search.selectedPage else { return false }
+    guard let search = panels.linkSearch, let page = search.selectedPage else { return false }
     switch command {
     case #selector(NSResponder.moveUp): search.moveSelection(by: -1)
     case #selector(NSResponder.moveDown): search.moveSelection(by: 1)
     case #selector(NSResponder.insertNewline), #selector(NSResponder.insertTab):
       (textView as? NoteTextView)?.insertLink(to: page)
-    case #selector(NSResponder.cancelOperation): suggestions.search = nil
+    case #selector(NSResponder.cancelOperation): panels.linkSearch = nil
     default: return false
     }
     return true
   }
 
-  private func applyStyles(to textView: NSTextView) {
-    textView.textStorage?.apply(state.notebook.markdownSpans(text: textView.string))
+  private func openSketch(_ sketch: String, in textView: NoteTextView) -> BoardView? {
+    guard let board = try? note.openSketch(sketch: sketch) else { return nil }
+    let view = BoardView(board: board, isSketch: true)
+    view.onPress = { [weak self, weak view] in
+      guard let self, let view else { return }
+      view.tool = state.tool
+    }
+    view.onChange = { [weak textView] in textView?.fitSketches() }
+    view.onFocusChange = { [weak self, weak textView, weak view] isFocused in
+      guard let self, let view else { return }
+      if isFocused {
+        state.activeSketch = view
+      } else {
+        state.activeSketch = nil
+        if view.isEmpty {
+          DispatchQueue.main.async { textView?.removeSketch(sketch) }
+        }
+      }
+    }
+    return view
+  }
+
+  private func applyStyles(to textView: NoteTextView) {
+    textView.apply(state.notebook.markdownSpans(text: textView.string))
   }
 
   private func refreshSuggestions(for textView: NoteTextView) {
     guard let draft = textView.linkDraft else {
-      suggestions.search = nil
+      panels.linkSearch = nil
       return
     }
     alertOnFailure {
-      let search = try suggestions.search ?? state.newSearch()
+      let search = try panels.linkSearch ?? state.newSearch()
       if search.query != draft.query {
         search.query = draft.query
       }
-      suggestions.search = search
-      suggestions.draftFrame = textView.frameInEditor(of: draft)
+      panels.linkSearch = search
+      panels.draftFrame = textView.frameInEditor(of: draft)
     }
   }
 }
@@ -248,6 +371,8 @@ extension NSTextStorage {
       changeFonts(in: range) { .instrumentSans(size: $0.pointSize) }
       addAttribute(
         .foregroundColor, value: page.linkColor.withAlphaComponent(0.5), range: range)
+    case .sketch:
+      addAttribute(.foregroundColor, value: NSColor.clear, range: range)
     case .symbol:
       changeFonts(in: range) { .instrumentSans(size: $0.pointSize) }
       addAttribute(.foregroundColor, value: NSColor.symbol, range: range)

@@ -17,19 +17,22 @@ import calepin.core.MarkdownSpan
 import calepin.core.MarkdownStyle
 
 class NoteLinks(
-    private val spans: () -> List<MarkdownSpan>,
+    private val spans: (String) -> List<MarkdownSpan>,
     private val openPage: (String) -> Unit,
     private val openUrl: (String) -> Unit,
 ) {
     var textLayout: () -> TextLayoutResult? = { null }
+    private var styledText = ""
+    private var styledSpans = emptyList<MarkdownSpan>()
 
     fun modifier(colours: Colours) = Modifier
         .drawBehind {
-            for (span in spans()) {
+            val layout = textLayout() ?: return@drawBehind
+            for (span in shownSpans(layout)) {
                 val style = span.style as? MarkdownStyle.PageLink ?: continue
                 val isWhiteboard = style.page.kind == ItemKind.WHITEBOARD
                 val colour = if (isWhiteboard) colours.ink else colours.noteLink
-                for (line in lines(span)) {
+                for (line in lines(span, layout)) {
                     drawRoundRect(colour, line.topLeft, line.size, CornerRadius(5.dp.toPx()))
                 }
             }
@@ -48,20 +51,30 @@ class NoteLinks(
             }
         }
 
-    private fun linkAt(position: Offset): (() -> Unit)? = spans().firstNotNullOfOrNull { span ->
-        val open = when (val style = span.style) {
-            is MarkdownStyle.PageLink -> ({ openPage(style.page.id) })
-            is MarkdownStyle.WebLink -> ({ openUrl(style.url) })
-            else -> null
+    private fun linkAt(position: Offset): (() -> Unit)? {
+        val layout = textLayout() ?: return null
+        return shownSpans(layout).firstNotNullOfOrNull { span ->
+            val open = when (val style = span.style) {
+                is MarkdownStyle.PageLink -> ({ openPage(style.page.id) })
+                is MarkdownStyle.WebLink -> ({ openUrl(style.url) })
+                else -> null
+            }
+            open.takeIf { it != null && lines(span, layout).any { line -> position in line } }
         }
-        open.takeIf { it != null && lines(span).any { line -> line.contains(position) } }
     }
 
-    private fun lines(span: MarkdownSpan): List<Rect> {
-        val layout = textLayout() ?: return emptyList()
+    private fun shownSpans(layout: TextLayoutResult): List<MarkdownSpan> {
+        val text = layout.layoutInput.text.text
+        if (text != styledText) {
+            styledText = text
+            styledSpans = spans(text)
+        }
+        return styledSpans
+    }
+
+    private fun lines(span: MarkdownSpan, layout: TextLayoutResult): List<Rect> {
         val start = span.startUtf16.toInt()
         val end = span.endUtf16.toInt()
-        if (end > layout.layoutInput.text.length) return emptyList()
         return (layout.getLineForOffset(start)..layout.getLineForOffset(end - 1)).map { line ->
             val first = maxOf(start, layout.getLineStart(line))
             val last = minOf(end, layout.getLineEnd(line, visibleEnd = true)) - 1

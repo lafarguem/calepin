@@ -4,15 +4,25 @@ use parking_lot::Mutex;
 
 use crate::geometry::{Outline, Position, Segment};
 use crate::line_drawing::{Polyline, picture};
-use crate::pen::{Pen, Sample};
+use crate::pen::{MAX_RADIUS, Pen, Sample};
 use crate::storage::{Database, StorageError};
-use crate::stroke::{Stroke, Strokes};
+use crate::stroke::{Bounds, Stroke, Strokes};
 use crate::stroke_storage::StrokeStorage;
+use crate::viewport::{Viewport, viewport_identity};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Tool {
     Pen,
     Eraser,
+}
+
+const MIN_SKETCH_HEIGHT: f32 = 140.0;
+const SPACE_BELOW_SKETCH: f32 = 50.0;
+
+#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
+pub struct SketchLayout {
+    pub viewport: Viewport,
+    pub height: f32,
 }
 
 #[derive(uniffi::Object)]
@@ -73,6 +83,20 @@ impl Board {
 
     pub fn picture(&self, width: f32, height: f32) -> Vec<Polyline> {
         picture(self.state.lock().strokes.values(), width, height)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.state.lock().strokes.is_empty()
+    }
+
+    pub fn sketch_layout(&self, width: f32) -> SketchLayout {
+        let mut viewport = viewport_identity();
+        let mut height = MIN_SKETCH_HEIGHT;
+        if let Some(Bounds { max, .. }) = Bounds::around(self.state.lock().strokes.values()) {
+            viewport.scale = (width / (max.x + MAX_RADIUS)).min(1.0);
+            height = height.max(max.y * viewport.scale + SPACE_BELOW_SKETCH);
+        }
+        SketchLayout { viewport, height }
     }
 
     pub fn stroke_ids(&self) -> Vec<String> {

@@ -1,5 +1,5 @@
 use crate::geometry::Position;
-use crate::stroke::Stroke;
+use crate::stroke::{Bounds, Stroke};
 
 const MIN_PICTURE_STEP: f32 = 0.5;
 
@@ -16,6 +16,7 @@ pub enum ControlIcon {
     Undo,
     Redo,
     Search,
+    Sketch,
 }
 
 type IconLines = &'static [&'static [(f32, f32)]];
@@ -86,6 +87,18 @@ const SEARCH: IconLines = &[
     &[(15.1, 15.1), (20.0, 20.0)],
 ];
 
+const SKETCH: IconLines = &[&[
+    (3.0, 15.0),
+    (7.0, 7.0),
+    (10.0, 7.0),
+    (9.0, 14.0),
+    (12.0, 15.0),
+    (16.0, 8.0),
+    (18.0, 9.0),
+    (17.0, 15.0),
+    (21.0, 14.0),
+]];
+
 #[uniffi::export]
 pub fn icon_lines_on_24_unit_grid(icon: ControlIcon) -> Vec<Polyline> {
     let lines = match icon {
@@ -95,6 +108,7 @@ pub fn icon_lines_on_24_unit_grid(icon: ControlIcon) -> Vec<Polyline> {
         ControlIcon::Undo => UNDO,
         ControlIcon::Redo => REDO,
         ControlIcon::Search => SEARCH,
+        ControlIcon::Sketch => SKETCH,
     };
     lines
         .iter()
@@ -109,26 +123,9 @@ pub fn picture<'a>(
     width: f32,
     height: f32,
 ) -> Vec<Polyline> {
-    let (mut min, mut max) = (
-        Position {
-            x: f32::INFINITY,
-            y: f32::INFINITY,
-        },
-        Position {
-            x: f32::NEG_INFINITY,
-            y: f32::NEG_INFINITY,
-        },
-    );
-    for position in strokes.clone().flat_map(Stroke::positions) {
-        min = Position {
-            x: min.x.min(position.x),
-            y: min.y.min(position.y),
-        };
-        max = Position {
-            x: max.x.max(position.x),
-            y: max.y.max(position.y),
-        };
-    }
+    let Some(Bounds { min, max }) = Bounds::around(strokes.clone()) else {
+        return Vec::new();
+    };
     let scale = (width / (max.x - min.x))
         .min(height / (max.y - min.y))
         .min(1.0);

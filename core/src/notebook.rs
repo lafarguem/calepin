@@ -210,11 +210,15 @@ impl Notebook {
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use tempfile::TempDir;
 
     use super::*;
     use crate::item_list::Row;
     use crate::markdown::MarkdownStyle;
+    use crate::sketch::new_sketch_insertion;
+    use crate::{Position, Sample, Tool};
 
     fn open(folder: &TempDir) -> Notebook {
         Notebook::open(folder.path().to_str().unwrap()).unwrap()
@@ -503,6 +507,41 @@ mod tests {
         let notebook = open(&folder);
         assert_eq!(linked_id(&notebook, "Plan 3"), Some(third.id));
         assert_eq!(linked_id(&notebook, "Plan 3 2"), Some(first.id));
+    }
+
+    #[test]
+    fn a_sketch_keeps_its_drawing_until_its_note_is_deleted_forever() {
+        let (_folder, notebook, _house) = with_house();
+        let page = create(&notebook, ItemKind::Note, "Shelves", None);
+        let note = notebook.open_note(&page.id).unwrap();
+        let insertion = new_sketch_insertion("", 0);
+        note.set_text(&format!("{}Oak", insertion.text)).unwrap();
+        assert_eq!(note.first_line(), "Oak");
+
+        let sketch = note.open_sketch(&insertion.sketch).unwrap();
+        assert_eq!(sketch.sketch_layout(300.0).height, 140.0);
+        let at = |x: f32, y: f32| Sample {
+            position: Position { x, y },
+            time: Duration::ZERO,
+        };
+        sketch.touch_down(Tool::Pen, at(10.0, 10.0));
+        sketch.touch_move(at(590.0, 400.0));
+        sketch.touch_up().unwrap();
+
+        let reopened = || {
+            let note = notebook.open_note(&page.id).unwrap();
+            note.open_sketch(&insertion.sketch).unwrap()
+        };
+        let wide = reopened().sketch_layout(700.0);
+        assert_eq!((wide.viewport.scale, wide.height), (1.0, 450.0));
+        let narrow = reopened().sketch_layout(300.0);
+        assert!((0.45..0.51).contains(&narrow.viewport.scale));
+        assert!(narrow.height < 260.0);
+
+        notebook.move_to_recently_deleted(&page.id).unwrap();
+        assert!(!reopened().is_empty());
+        notebook.delete_forever(&page.id).unwrap();
+        assert!(reopened().is_empty());
     }
 
     #[test]

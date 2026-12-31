@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import calepin.core.Board
 import calepin.core.Outline
 import calepin.core.Position
@@ -20,16 +22,20 @@ import java.time.Duration
 class BoardState(
     private val board: Board,
     private val reportFailure: (() -> Unit) -> Unit,
+    private val sketchWidth: Dp? = null,
 ) {
     var tool by mutableStateOf(Tool.PEN)
     var viewport by mutableStateOf(viewportIdentity())
         private set
     var livePath by mutableStateOf(Path(), neverEqualPolicy())
         private set
+    var sketchHeight by mutableStateOf(0.dp)
+        private set
     val savedPaths = mutableStateMapOf<String, Path>()
 
     init {
         syncSavedPaths()
+        fitSketch()
     }
 
     fun picture(size: DpSize) = board.picture(size.width.value, size.height.value)
@@ -43,6 +49,7 @@ class BoardState(
     fun touchUp() {
         reportFailure(board::touchUp)
         clearLivePath()
+        fitSketch()
     }
 
     fun touchCancel() {
@@ -53,15 +60,27 @@ class BoardState(
     fun undo() {
         reportFailure(board::undo)
         syncSavedPaths()
+        fitSketch()
     }
 
     fun redo() {
         reportFailure(board::redo)
         syncSavedPaths()
+        fitSketch()
     }
 
     fun moveViewport(before: Position, after: Position, zoom: Float) {
-        viewport = viewportTransformed(viewport, before, after, zoom)
+        if (sketchWidth == null) {
+            viewport = viewportTransformed(viewport, before, after, zoom)
+        }
+    }
+
+    private fun fitSketch() {
+        if (sketchWidth != null) {
+            val layout = board.sketchLayout(sketchWidth.value)
+            viewport = layout.viewport
+            sketchHeight = layout.height.dp
+        }
     }
 
     private fun sample(screen: Position, uptimeMillis: Long) =
