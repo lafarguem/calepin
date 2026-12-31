@@ -69,3 +69,13 @@ struct IconView: View {
       .frame(width: size, height: size)
   }
 }
+
+extension View {
+  func floating(in shape: some Shape) -> some View {
+    background {
+      shape.fill(Color(nsColor: .page))
+        .shadow(color: .black.opacity(0.13), radius: 8, y: 4)
+    }
+    .overlay(shape.stroke(Color(nsColor: .line)))
+  }
+}

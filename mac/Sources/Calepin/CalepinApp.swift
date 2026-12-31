@@ -27,6 +27,10 @@ struct CalepinApp: App {
           Button("New Folder…") { state.naming = .create(.folder, inFolder: nil) }
             .keyboardShortcut("n", modifiers: [.command, .option])
         }
+        CommandGroup(after: .textEditing) {
+          Button("Search…", action: state.startSearch)
+            .keyboardShortcut("k")
+        }
         CommandGroup(replacing: .undoRedo) {
           Button("Undo", action: state.undo)
             .keyboardShortcut("z")

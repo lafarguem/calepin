@@ -35,6 +35,18 @@ struct Sidebar: View {
     .padding(.top, 48)
     .frame(width: 236)
     .background(Color(nsColor: .side))
+    .overlay(alignment: .topTrailing) {
+      Button(action: state.startSearch) {
+        IconView(icon: .search, size: 18)
+          .foregroundStyle(Color(nsColor: .faint))
+          .padding(8)
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(.plain)
+      .accessibilityLabel("Search")
+      .help("Search (⌘K)")
+      .padding(EdgeInsets(top: 6, leading: 0, bottom: 0, trailing: 8))
+    }
     .contextMenu {
       Button("New Folder…") { state.naming = .create(.folder, inFolder: nil) }
     }
@@ -75,12 +87,14 @@ struct Sidebar: View {
         state.activate(row.item)
         isListFocused = true
       } label: {
-        ItemRow(row: row, preview: state.previews[row.item.id])
-          .background(
-            Color(nsColor: row.item.id == state.selectedPage?.id ? .selected : .clear),
-            in: RoundedRectangle(cornerRadius: 7)
-          )
-          .contentShape(Rectangle())
+        ItemLabel(
+          name: row.item.name, pageCount: row.pageCount, preview: state.previews[row.item.id]
+        )
+        .background(
+          Color(nsColor: row.item.id == state.selectedPage?.id ? .selected : .clear),
+          in: RoundedRectangle(cornerRadius: 7)
+        )
+        .contentShape(Rectangle())
       }
       .buttonStyle(.plain)
       .padding(.leading, 10 + 14 * CGFloat(row.depth))
@@ -135,43 +149,5 @@ private struct ItemMenu: View {
       Divider()
       Button("Delete") { state.askToDelete(row) }
     }
-  }
-}
-
-private struct ItemRow: View {
-  let row: Row
-  let preview: PagePreview?
-
-  var body: some View {
-    HStack(spacing: 12) {
-      VStack(alignment: .leading, spacing: 0) {
-        Text(row.item.name)
-          .font(.instrumentSans(size: 14, weight: row.pageCount == nil ? .medium : .bold))
-          .foregroundStyle(Color(nsColor: .ink))
-        if case .firstLine(let line) = preview, !line.isEmpty {
-          Text(line)
-            .font(.instrumentSans(size: 12))
-            .foregroundStyle(Color(nsColor: .faint))
-        }
-      }
-      .lineLimit(1)
-      Spacer(minLength: 0)
-      if let pageCount = row.pageCount {
-        Text("\(pageCount)")
-          .font(.instrumentSans(size: 12))
-          .foregroundStyle(Color(nsColor: .faint))
-      }
-      if case .picture(let lines) = preview {
-        LineDrawing(lines: lines, lineWidth: 1)
-          .foregroundStyle(Color(nsColor: .ink))
-          .frame(width: PagePreview.pictureSize.width, height: PagePreview.pictureSize.height)
-          .padding(4)
-          .background(Color(nsColor: .page), in: RoundedRectangle(cornerRadius: 6))
-          .overlay(
-            RoundedRectangle(cornerRadius: 6).strokeBorder(Color(nsColor: .line)))
-      }
-    }
-    .padding(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
-    .frame(minHeight: 44)
   }
 }

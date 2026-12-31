@@ -7,6 +7,7 @@ use crate::board::Board;
 use crate::index::{Index, ItemKind};
 use crate::item_list::{Destination, Item, ListDirection, RowBuilder, RowLists, destinations};
 use crate::note::Note;
+use crate::search::Search;
 use crate::storage::{Database, StorageError, delete_documents, open_database};
 
 #[derive(uniffi::Object)]
@@ -109,6 +110,22 @@ impl Notebook {
             .collect();
         delete_documents(&self.database, &ids)?;
         index.forget(&ids)
+    }
+
+    pub fn search(&self) -> Result<Search, StorageError> {
+        let tree = self.index.lock().tree()?;
+        let pages = tree
+            .entries()
+            .filter(|entry| entry.kind != ItemKind::Folder && !tree.is_deleted(entry))
+            .map(|entry| {
+                let text = match entry.kind {
+                    ItemKind::Note => self.open_note(&entry.id)?.text(),
+                    ItemKind::Whiteboard | ItemKind::Folder => String::new(),
+                };
+                Ok((Item::new(&tree, entry), text))
+            })
+            .collect::<Result<Vec<_>, StorageError>>()?;
+        Ok(Search::new(pages))
     }
 
     pub fn open_note(&self, id: &str) -> Result<Note, StorageError> {
@@ -317,6 +334,48 @@ mod tests {
         assert_eq!(live(&notebook, &[]), ["Plan", "Crêpes"]);
         let note = notebook.open_note(&recipe.id).unwrap();
         assert_eq!(note.text(), "# Crêpes\n\nmilk, eggs 🥚🥚");
+    }
+
+    #[test]
+    fn search_finds_names_then_text_ignoring_case_and_accents() {
+        let (_folder, notebook, house) = with_house();
+        let write = |name: &str, text: &str| {
+            let page = create(&notebook, ItemKind::Note, name, Some(&house));
+            notebook
+                .open_note(&page.id)
+                .unwrap()
+                .set_text(text)
+                .unwrap();
+            page
+        };
+        write("Crêpes", "Flour\n\n- **Œufs** frais");
+        write("Shopping", "Milk\nFlour for the crêpes");
+        create(&notebook, ItemKind::Whiteboard, "Shop plan", None);
+        let old = write("Old crepes", "");
+        notebook.move_to_recently_deleted(&old.id).unwrap();
+
+        let search = notebook.search().unwrap();
+        let find = |query: &str| -> Vec<(String, String)> {
+            let results = search.results(query).into_iter();
+            results.map(|found| (found.page.name, found.line)).collect()
+        };
+        let pair = |name: &str, line: &str| (name.to_owned(), line.to_owned());
+        assert_eq!(
+            find("CREPES"),
+            [
+                pair("Crêpes", "Flour"),
+                pair("Shopping", "Flour for the crêpes")
+            ]
+        );
+        assert_eq!(find("oeuf crêpe"), [pair("Crêpes", "Œufs frais")]);
+        assert_eq!(
+            find("shop p"),
+            [
+                pair("Shop plan", ""),
+                pair("Shopping", "Flour for the crêpes")
+            ]
+        );
+        assert_eq!(find("").len(), 3);
     }
 
     #[test]

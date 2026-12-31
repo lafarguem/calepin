@@ -18,6 +18,7 @@ h2{font-size:22px;margin:36px 0 14px}
 .intro{display:flex;align-items:center;gap:20px}
 .intro p{color:var(--faint);max-width:52ch}
 .icon{width:88px;flex:none;border-radius:23%;box-shadow:0 0 0 1px #8886}
+.strip+.strip{margin-top:20px}
 .strip{display:flex;gap:24px;overflow-x:auto;padding:2px}
 .swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:12px;font-size:14px}
 .swatches i{display:block;height:56px;border-radius:10px;box-shadow:inset 0 0 0 1px #8886;margin-bottom:6px}
@@ -34,10 +35,23 @@ h2{font-size:22px;margin:36px 0 14px}
 .row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:66px;padding:9px 20px 9px 24px;font-size:22px;line-height:1.35;font-weight:500;letter-spacing:-.01em}
 .row small{display:block;font-size:14px;font-weight:400;letter-spacing:0;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .picture{flex:none;width:84px;height:56px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--side)}
-.create{display:flex;justify-content:space-around;padding:14px 16px 10px;font-weight:600;font-size:16px;color:var(--faint)}
+.folder{font-weight:700}
+.folder span{font-size:14px;font-weight:400;letter-spacing:0;color:var(--faint)}
+.mac .folder span{font-size:12px}
+.inside{margin-left:20px}
+.mac .row.inside{margin-left:24px}
+.deleted{padding:16px 24px;font-size:14px;color:var(--faint)}
+.mac .deleted{padding:12px 20px;font-size:12px}
+.search{display:flex;align-items:center;gap:12px;min-height:48px;margin:6px 16px 0;padding:0 16px;border-radius:24px;background:var(--side);color:var(--faint);font-size:16px}
+.magnifier{position:absolute;right:16px;top:14px;color:var(--faint)}
+.magnifier svg.control{width:18px;height:18px}
+.search svg.control{width:20px;height:20px}
+.panel{position:absolute;left:210px;top:80px;width:480px;padding-bottom:10px;border-radius:14px;background:var(--page);box-shadow:0 0 0 1px var(--line),0 4px 16px #0002}
+.panel p{padding:16px 20px}
+.create{display:flex;justify-content:space-around;padding:14px 12px 10px;font-weight:600;font-size:16px;color:var(--faint)}
 .create span{display:flex;align-items:center;gap:8px}
 
-aside{width:236px;flex:none;display:flex;flex-direction:column;background:var(--side)}
+aside{position:relative;width:236px;flex:none;display:flex;flex-direction:column;background:var(--side)}
 .lights{display:flex;gap:8px;padding:18px}
 .lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
 .mac .row{min-height:44px;margin:1px 10px;padding:6px 10px;border-radius:7px;font-size:14px}
@@ -91,29 +105,36 @@ const controls = {
   eraser: 'M8 19L3 14L13 4L20 11L12 19zM8 9L15 16M12 19H21',
   undo: 'M9 5L4 10L9 15M4 10H14L19 12V17L15 19H11',
   redo: 'M15 5L20 10L15 15M20 10H10L5 12V17L9 19H13',
+  search: 'M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0M15.1 15.1L20 20',
 }
 const roles = {
   page: 'notes, whiteboards', side: 'Mac sidebar, Android pictures', ink: 'text, strokes', faint: 'first lines, controls',
-  symbol: 'Markdown symbols', line: 'thin borders', selected: 'open page, active tool',
+  symbol: 'Markdown symbols', line: 'thin borders', selected: 'open page, active tool, chosen result',
   'note-link': 'links to notes', 'web-link': 'web links only',
 }
+const shelves = { name: 'Kitchen shelves', firstLine: 'One oak plank above the sink' }
+const plan = { name: 'Kitchen plan', picture: `<svg viewBox="30 100 300 330"><path d="${drawings.plan}"/></svg>` }
+const house = { name: 'House', pageCount: 2 }
+const inHouse = [shelves, plan].map(page => ({ ...page, isInside: true }))
 const pagesNewestFirst = [
-  { name: 'Kitchen shelves', firstLine: 'One oak plank above the sink' },
-  { name: 'Kitchen plan', picture: `<svg viewBox="30 100 300 330"><path d="${drawings.plan}"/></svg>` },
   { name: 'Crêpes', firstLine: '250 g flour, 4 eggs, half a litre of milk' },
-  { name: 'Weekend in Lisbon', firstLine: 'Train to Belém on Saturday morning' },
   { name: 'Garden beds', picture: `<svg class="garden" viewBox="12 22 176 56"><path d="${drawings.garden}"/></svg>` },
   { name: 'Books to read', firstLine: 'Start with the short ones' },
 ]
 const control = name => `<svg class="control" viewBox="0 0 24 24"><path d="${controls[name]}"/></svg>`
-const pageList = open => `
-  <div class="list">${pagesNewestFirst.map(page => `
-    <div class="row ${page.name === open ? 'open' : ''}">
-      <div>${page.name}${page.firstLine ? `<small>${page.firstLine}</small>` : ''}</div>
-      ${page.picture ? `<div class="picture">${page.picture}</div>` : ''}
-    </div>`).join('')}
-  </div>
-  <div class="create"><span>${control('plus')}Note</span><span>${control('plus')}Whiteboard</span></div>`
+const rows = (items, open) => items.map(item => `
+    <div class="row ${item.name === open ? 'open' : ''} ${item.isInside ? 'inside' : ''} ${item.pageCount ? 'folder' : ''}">
+      <div>${item.name}${item.firstLine ? `<small>${item.firstLine}</small>` : ''}</div>
+      ${item.pageCount ? `<span>${item.pageCount}</span>` : ''}
+      ${item.picture ? `<div class="picture">${item.picture}</div>` : ''}
+    </div>`).join('')
+const create = names => `<div class="create">${names.map(name => `<span>${control('plus')}${name}</span>`).join('')}</div>`
+const list = (items, open) => `<div class="list">${rows(items, open)}<div class="deleted">Recently deleted</div></div>`
+const phoneList = `${list([...inHouse, house, ...pagesNewestFirst])}
+  <div class="search">${control('search')}Search</div>${create(['Note', 'Whiteboard', 'Folder'])}`
+const macList = open => `<div class="magnifier">${control('search')}</div>
+  ${list([house, ...inHouse, ...pagesNewestFirst], open)}${create(['Note', 'Whiteboard'])}`
+const panel = `<div class="panel"><p>kitchen</p>${rows([shelves, plan], 'Kitchen shelves')}</div>`
 const note = `
   <div class="note">
     <h3>Kitchen shelves</h3>
@@ -128,15 +149,16 @@ const whiteboard = `
   <svg class="whiteboard" viewBox="0 40 360 560"><path d="${drawings.plan}${drawings.arrow}"/><text x="136" y="98">window</text><text x="152" y="306">table</text><text x="212" y="490">shelves here!</text></svg>
   <div class="tools"><span class="active">${control('pen')}</span><span>${control('eraser')}</span><span>${control('undo')}</span><span>${control('redo')}</span></div>`
 const phone = screen => `<div class="phone"><div class="status"><span>12:30</span><span>84%</span></div>${screen}<div class="gesture"></div></div>`
-const mac = (open, screen) => `<div class="mac"><aside><div class="lights"><i></i><i></i><i></i></div>${pageList(open)}</aside><div class="content">${screen}</div></div>`
+const mac = (open, screen, overlay = '') => `<div class="mac"><aside><div class="lights"><i></i><i></i><i></i></div>${macList(open)}</aside><div class="content">${screen}</div>${overlay}</div>`
 const icon = '<img class="icon" src="icon.svg" alt="Calepin icon">'
 const sheet = (mode, title, intro) => `
   <section class="sheet ${mode}">
     <div class="intro">${icon}<div><h1>${title}</h1><p>${intro}</p></div></div>
     <h2>Android</h2>
-    <div class="strip">${[pageList(), note, whiteboard].map(phone).join('')}</div>
+    <div class="strip">${[phoneList, note, whiteboard].map(phone).join('')}</div>
     <h2>Mac</h2>
     <div class="strip">${mac('Kitchen shelves', note)}${mac('Kitchen plan', whiteboard)}</div>
+    <div class="strip">${mac('Kitchen shelves', note, panel)}</div>
     <h2>Colours</h2>
     <div class="swatches">${Object.entries(roles).map(([role, use]) => `<div><i style="background:var(--${role})"></i>${role.replace('-', ' ')}<span>${use}</span></div>`).join('')}</div>
   </section>`

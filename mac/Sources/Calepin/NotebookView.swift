@@ -12,6 +12,16 @@ struct NotebookView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .page))
     }
+    .overlay {
+      if let search = state.search {
+        SearchPanel(search: search) { page in
+          state.search = nil
+          if let page {
+            state.activate(page)
+          }
+        }
+      }
+    }
     .ignoresSafeArea()
     .frame(minWidth: 640, minHeight: 400)
     .navigationTitle(state.selectedPage?.name ?? "Calepin")
@@ -47,9 +57,7 @@ private struct BoardTools: View {
       button("Redo", .redo, isActive: false, action: state.redo)
     }
     .padding(4)
-    .background(Color(nsColor: .page), in: Capsule())
-    .overlay(Capsule().stroke(Color(nsColor: .line)))
-    .shadow(color: .black.opacity(0.13), radius: 8, y: 4)
+    .floating(in: Capsule())
   }
 
   private func button(
