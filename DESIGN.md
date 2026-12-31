@@ -24,7 +24,11 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - Note: its name, with its first line below in faint, cut to one line.
 - Whiteboard: its name, with a small picture of the whole drawing on the right, ink on a rounded tile with a thin border.
 - No icons and no dividers.
-- "+ Note" and "+ Whiteboard" sit at the bottom on both platforms, in faint on Android.
+- "+ Note" and "+ Whiteboard" sit at the bottom on both platforms, in faint on Android. Android adds "+ Folder"; the Mac makes folders from the File menu.
+- Folder: its name in bold, with its page count in faint on the right. It opens in place, with its contents just below it, indented by 20 on Android and 14 on the Mac. Folders can hold folders and come before pages.
+- "Recently deleted", in faint, ends the list when it holds something, and opens in place like a folder.
+- Actions on a row are in its context menu on the Mac, and in a sheet at the bottom after a long press on Android.
+- Deleting asks first only when a folder takes pages with it, or when it is forever.
 
 ## Links in notes
 

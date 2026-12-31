@@ -1,16 +1,20 @@
 package calepin.app
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import calepin.core.Destination
+import calepin.core.Item
+import calepin.core.ItemKind
+import calepin.core.ListDirection
 import calepin.core.Note
 import calepin.core.Notebook
-import calepin.core.Page
-import calepin.core.PageKind
 import calepin.core.Polyline
+import calepin.core.Row
 import calepin.core.StorageException
 
 sealed interface PagePreview {
@@ -30,24 +34,30 @@ sealed interface OpenedPage {
 }
 
 class NotebookState(private val notebook: Notebook) {
-    var pages by mutableStateOf(notebook.pagesNewestFirst())
+    var rows by mutableStateOf(emptyList<Row>())
+        private set
+    var recentlyDeletedRows by mutableStateOf(emptyList<Row>())
         private set
     var openedPage by mutableStateOf<OpenedPage?>(null)
         private set
-    private var refreshPreviewOnClose: () -> Unit = {}
     var failure by mutableStateOf<StorageException?>(null)
         private set
-
+    val listPosition = LazyListState()
     val previews = mutableStateMapOf<String, PagePreview>()
+    private val expandedFolderIds = mutableSetOf<String>()
+    private var refreshPreviewOnClose: () -> Unit = {}
 
     init {
-        pages.forEach { previews[it.id] = preview(opened(it)) }
+        refreshRows()
     }
 
-    fun open(page: Page) = reportFailure {
-        val opened = opened(page)
-        openedPage = opened
-        refreshPreviewOnClose = { previews[page.id] = preview(opened) }
+    fun activate(item: Item) = reportFailure {
+        if (item.kind == ItemKind.FOLDER) {
+            if (!expandedFolderIds.remove(item.id)) expandedFolderIds.add(item.id)
+            refreshRows()
+        } else {
+            open(item)
+        }
     }
 
     fun close() {
@@ -55,15 +65,27 @@ class NotebookState(private val notebook: Notebook) {
         openedPage = null
     }
 
-    fun create(kind: PageKind, name: String) = reportFailure {
-        val page = notebook.createPage(kind, name)
-        pages = notebook.pagesNewestFirst()
-        open(page)
+    fun create(kind: ItemKind, name: String, folderId: String?) = changeList {
+        val item = notebook.createItem(kind, name, folderId)
+        folderId?.let(expandedFolderIds::add)
+        open(item)
     }
 
-    fun rename(page: Page, name: String) = reportFailure {
-        notebook.renamePage(page.id, name)
-        pages = notebook.pagesNewestFirst()
+    fun rename(item: Item, name: String) = changeList { notebook.renameItem(item.id, name) }
+
+    fun destinations(item: Item): List<Destination> = notebook.destinations(item.id)
+
+    fun move(item: Item, destination: Destination) =
+        changeList { notebook.moveItem(item.id, destination) }
+
+    fun restore(item: Item) = changeList { notebook.restore(item.id) }
+
+    fun delete(item: Item) = changeList {
+        if (item.isDeleted) {
+            notebook.deleteForever(item.id)
+        } else {
+            notebook.moveToRecentlyDeleted(item.id)
+        }
     }
 
     fun save(note: Note, text: String) = reportFailure { note.setText(text) }
@@ -72,10 +94,37 @@ class NotebookState(private val notebook: Notebook) {
         failure = null
     }
 
-    private fun opened(page: Page): OpenedPage = when (page.kind) {
-        PageKind.NOTE -> OpenedPage.OfNote(page.name, notebook.openNote(page.id))
-        PageKind.WHITEBOARD ->
-            OpenedPage.OfWhiteboard(BoardState(notebook.openWhiteboard(page.id), ::reportFailure))
+    private fun changeList(change: () -> Unit) = reportFailure {
+        change()
+        refreshRows()
+    }
+
+    private fun refreshRows() {
+        val lists = notebook.rowLists(expandedFolderIds.toList(), ListDirection.BOTTOM_UP)
+        rows = lists.main
+        recentlyDeletedRows = lists.recentlyDeleted
+        listPosition.requestScrollToItem(
+            listPosition.firstVisibleItemIndex,
+            listPosition.firstVisibleItemScrollOffset,
+        )
+        for (row in rows + recentlyDeletedRows) {
+            if (row.item.id !in previews) {
+                opened(row.item)?.let { previews[row.item.id] = preview(it) }
+            }
+        }
+    }
+
+    private fun open(item: Item) {
+        val opened = opened(item) ?: return
+        openedPage = opened
+        refreshPreviewOnClose = { previews[item.id] = preview(opened) }
+    }
+
+    private fun opened(item: Item): OpenedPage? = when (item.kind) {
+        ItemKind.FOLDER -> null
+        ItemKind.NOTE -> OpenedPage.OfNote(item.name, notebook.openNote(item.id))
+        ItemKind.WHITEBOARD ->
+            OpenedPage.OfWhiteboard(BoardState(notebook.openWhiteboard(item.id), ::reportFailure))
     }
 
     private fun preview(page: OpenedPage): PagePreview = when (page) {

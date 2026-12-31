@@ -19,6 +19,14 @@ struct CalepinApp: App {
     .defaultSize(width: 900, height: 580)
     .commands {
       if case .success(let state) = notebook {
+        CommandGroup(replacing: .newItem) {
+          Button("New Note…") { state.naming = .create(.note, inFolder: nil) }
+            .keyboardShortcut("n")
+          Button("New Whiteboard…") { state.naming = .create(.whiteboard, inFolder: nil) }
+            .keyboardShortcut("n", modifiers: [.command, .shift])
+          Button("New Folder…") { state.naming = .create(.folder, inFolder: nil) }
+            .keyboardShortcut("n", modifiers: [.command, .option])
+        }
         CommandGroup(replacing: .undoRedo) {
           Button("Undo", action: state.undo)
             .keyboardShortcut("z")

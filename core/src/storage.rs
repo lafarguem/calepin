@@ -28,6 +28,8 @@ pub enum StorageError {
     Stroke,
     #[error("The notebook contains a damaged page")]
     Page,
+    #[error("A folder cannot be moved into itself or into a deleted folder")]
+    Destination,
 }
 
 pub fn open_database(folder: &Path) -> Result<Database, StorageError> {
@@ -44,6 +46,16 @@ pub fn open_database(folder: &Path) -> Result<Database, StorageError> {
         CREATE INDEX IF NOT EXISTS changes_by_document ON changes (document, sequence);",
     )?;
     Ok(Arc::new(Mutex::new(connection)))
+}
+
+pub fn delete_documents(database: &Database, ids: &[String]) -> Result<(), StorageError> {
+    let mut database = database.lock();
+    let transaction = database.transaction()?;
+    for id in ids {
+        delete_changes(&transaction, id)?;
+    }
+    transaction.commit()?;
+    Ok(())
 }
 
 pub struct SavedDocument {
@@ -91,11 +103,16 @@ impl SavedDocument {
         let changes = self.document.export(ExportMode::all_updates())?;
         let mut database = self.database.lock();
         let transaction = database.transaction()?;
-        transaction.execute("DELETE FROM changes WHERE document = ?1", [&self.id])?;
+        delete_changes(&transaction, &self.id)?;
         insert_changes(&transaction, &self.id, &changes)?;
         transaction.commit()?;
         Ok(())
     }
+}
+
+fn delete_changes(connection: &Connection, id: &str) -> Result<(), StorageError> {
+    connection.execute("DELETE FROM changes WHERE document = ?1", [id])?;
+    Ok(())
 }
 
 fn insert_changes(connection: &Connection, id: &str, changes: &[u8]) -> Result<(), StorageError> {

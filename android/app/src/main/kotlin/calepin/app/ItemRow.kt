@@ -5,7 +5,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Row as RowLayout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -20,30 +20,30 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import calepin.core.Page
+import calepin.core.Row
 
 @Composable
-fun PageRow(page: Page, preview: PagePreview?, open: () -> Unit, rename: () -> Unit) {
+fun ItemRow(row: Row, preview: PagePreview?, activate: () -> Unit, showActions: () -> Unit) {
     val colours = LocalColours.current
-    Row(
+    RowLayout(
         Modifier
             .fillMaxWidth()
             .combinedClickable(
-                onClick = open,
-                onLongClickLabel = "Rename",
-                onLongClick = rename,
+                onClick = activate,
+                onLongClickLabel = "Actions",
+                onLongClick = showActions,
             )
             .heightIn(min = 66.dp)
-            .padding(start = 24.dp, top = 9.dp, end = 20.dp, bottom = 9.dp),
+            .padding(start = 24.dp + 20.dp * row.depth.toInt(), top = 9.dp, end = 20.dp, bottom = 9.dp),
         Arrangement.spacedBy(12.dp),
         Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                page.name,
+                row.item.name,
                 color = colours.ink,
                 fontSize = 22.sp,
-                fontWeight = FontWeight.Medium,
+                fontWeight = if (row.pageCount == null) FontWeight.Medium else FontWeight.Bold,
                 letterSpacing = (-0.01).em,
                 lineHeight = 1.35.em,
             )
@@ -59,6 +59,7 @@ fun PageRow(page: Page, preview: PagePreview?, open: () -> Unit, rename: () -> U
                 )
             }
         }
+        row.pageCount?.let { Text("$it", color = colours.faint, fontSize = 14.sp) }
         if (preview is PagePreview.Picture) {
             val shape = RoundedCornerShape(10.dp)
             LineDrawing(

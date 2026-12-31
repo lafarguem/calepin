@@ -8,7 +8,7 @@ struct NotebookView: View {
     HStack(spacing: 0) {
       Sidebar(state: state)
       openedPage
-        .id(state.selectedId)
+        .id(state.selectedPage?.id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .page))
     }
