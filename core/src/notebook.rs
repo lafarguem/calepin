@@ -244,6 +244,18 @@ mod tests {
     }
 
     #[test]
+    fn dropping_on_a_folder_or_its_pages_lands_in_that_folder() {
+        let (_folder, notebook, house) = with_house();
+        create(&notebook, ItemKind::Note, "Shelves", Some(&house));
+        create(&notebook, ItemKind::Note, "Crêpes", None);
+        let targets: Vec<Option<String>> = main_rows(&notebook, &[&house])
+            .into_iter()
+            .map(|row| row.drop_folder_id)
+            .collect();
+        assert_eq!(targets, [Some(house.id.clone()), Some(house.id), None]);
+    }
+
+    #[test]
     fn a_folder_cannot_be_moved_into_itself() {
         let (_folder, notebook, house) = with_house();
         let kitchen = create(&notebook, ItemKind::Folder, "Kitchen", Some(&house));

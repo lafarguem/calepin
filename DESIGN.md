@@ -28,6 +28,7 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - Folder: its name in bold, with its page count in faint on the right. It opens in place, with its contents just below it, indented by 20 on Android and 14 on the Mac. Folders can hold folders and come before pages.
 - "Recently deleted", in faint, ends the list when it holds something, and opens in place like a folder.
 - Actions on a row are in its context menu on the Mac, and in a sheet at the bottom after a long press on Android.
+- Dragging a row onto a folder, or onto anything in it, moves it there; dropping it among the pages outside folders takes it out. The folder it would land in has the selected colour. On Android a long press starts the drag, and the row floats just above the finger.
 - Deleting asks first only when a folder takes pages with it, or when it is forever.
 
 ## Search
@@ -35,6 +36,10 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - Search covers the names of all pages and the text of notes, and ignores case and accents. Pages whose name matches come first. A note shows the line that matches.
 - Mac: ⌘K or the magnifier at the top right of the sidebar opens a floating panel.
 - Android: a search field sits above the "+" buttons, and stays just above the keyboard while typing.
+
+## Dialogs
+
+A floating panel on the page colour, over a dimmed window. The main button is page on ink and Cancel is ink on the selected colour, never red. Android uses its native dialog shape in the same colours.
 
 ## Links in notes
 
