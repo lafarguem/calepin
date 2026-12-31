@@ -41,7 +41,7 @@ pub fn build_android() -> Result<()> {
         "cargo ndk -t arm64-v8a --platform 29 -o android/app/build/generated/jniLibs \
          build --release --locked -p calepin-core",
     )?;
-    run("android", "./gradlew assembleDebug")
+    run("android", "./gradlew assembleRelease")
 }
 
 fn generate_bindings(language: &str, directory: &str) -> Result<()> {
