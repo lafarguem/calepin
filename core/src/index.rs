@@ -156,13 +156,32 @@ impl Tree {
     }
 
     pub fn page_named(&self, name: &str) -> Option<&Entry> {
-        let pages = || {
-            self.entries()
-                .filter(|entry| entry.kind != ItemKind::Folder && !self.is_deleted(entry))
-        };
-        pages()
+        self.live_pages()
             .find(|page| page.name == name)
-            .or_else(|| pages().find(|page| folded(&page.name) == folded(name)))
+            .or_else(|| {
+                self.live_pages()
+                    .find(|page| folded(&page.name) == folded(name))
+            })
+    }
+
+    pub fn live_pages(&self) -> impl DoubleEndedIterator<Item = &Entry> {
+        self.entries
+            .iter()
+            .filter(|entry| entry.kind != ItemKind::Folder && !self.is_deleted(entry))
+    }
+
+    pub fn unused_page_name(&self, name: &str, named_id: Option<&str>) -> String {
+        let is_used = |candidate: &str| {
+            self.live_pages()
+                .any(|page| page.name == candidate && Some(page.id.as_str()) != named_id)
+        };
+        let mut candidate = name.to_owned();
+        let mut number = 2;
+        while is_used(&candidate) {
+            candidate = format!("{name} {number}");
+            number += 1;
+        }
+        candidate
     }
 
     pub fn folder(&self, entry: &Entry) -> Option<&Entry> {
