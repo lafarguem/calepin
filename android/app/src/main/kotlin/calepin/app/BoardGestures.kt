@@ -15,19 +15,46 @@ import calepin.core.Position
 
 private const val TAP_MILLIS = 250L
 
-suspend fun PointerInputScope.detectBoardGestures(state: BoardState, onPress: () -> Unit = {}) =
-    awaitEachGesture {
-        val down = awaitFirstDown()
-        onPress()
-        state.touchDown(toPosition(down.position), down.uptimeMillis)
-        val secondFinger = drawUntilSecondFinger(state)
-        if (secondFinger == null) {
-            state.touchUp()
-        } else {
-            state.touchCancel()
-            navigateUntilRelease(state, secondFinger.uptimeMillis)
+typealias Navigate = (before: Position, after: Position, zoom: Float) -> Unit
+
+suspend fun PointerInputScope.detectBoardGestures(
+    state: BoardState,
+    navigate: Navigate,
+    onPress: () -> Unit = {},
+) = awaitEachGesture {
+    val down = awaitFirstDown()
+    onPress()
+    state.touchDown(toPosition(down.position), down.uptimeMillis)
+    val secondFinger = drawUntilSecondFinger(state)
+    if (secondFinger == null) {
+        state.touchUp()
+    } else {
+        state.touchCancel()
+        navigateUntilRelease(navigate, state::undo, secondFinger.uptimeMillis)
+    }
+}
+
+suspend fun PointerInputScope.detectTapOrNavigation(
+    tap: (Offset) -> Unit,
+    navigate: Navigate,
+    undo: () -> Unit,
+) = awaitEachGesture {
+    val down = awaitFirstDown()
+    var travelled = 0f
+    while (true) {
+        val changes = awaitPointerEvent().changes
+        travelled += changes.maxOf { it.positionChange().getDistance() }
+        val pressed = changes.filter { it.pressed }
+        if (pressed.isEmpty()) {
+            if (travelled < viewConfiguration.touchSlop) tap(down.position)
+            return@awaitEachGesture
+        }
+        if (pressed.size > 1) {
+            navigateUntilRelease(navigate, undo, pressed.last().uptimeMillis)
+            return@awaitEachGesture
         }
     }
+}
 
 private suspend fun AwaitPointerEventScope.drawUntilSecondFinger(
     state: BoardState,
@@ -44,7 +71,8 @@ private suspend fun AwaitPointerEventScope.drawUntilSecondFinger(
 }
 
 private suspend fun AwaitPointerEventScope.navigateUntilRelease(
-    state: BoardState,
+    navigate: Navigate,
+    undo: () -> Unit,
     startMillis: Long,
 ) {
     var travelled = 0f
@@ -53,13 +81,13 @@ private suspend fun AwaitPointerEventScope.navigateUntilRelease(
         travelled += event.changes.maxOf { it.positionChange().getDistance() }
         if (event.changes.none { it.pressed }) {
             val elapsed = event.changes.first().uptimeMillis - startMillis
-            if (elapsed < TAP_MILLIS && travelled < viewConfiguration.touchSlop) state.undo()
+            if (elapsed < TAP_MILLIS && travelled < viewConfiguration.touchSlop) undo()
             return
         }
         val before = event.calculateCentroid(useCurrent = false)
         val after = event.calculateCentroid(useCurrent = true)
         if (before.isSpecified && after.isSpecified) {
-            state.moveViewport(toPosition(before), toPosition(after), event.calculateZoom())
+            navigate(toPosition(before), toPosition(after), event.calculateZoom())
         }
     }
 }

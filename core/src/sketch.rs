@@ -51,6 +51,46 @@ pub fn sketch_line(text: &str, sketch: &str) -> Option<SketchLine> {
     })
 }
 
+#[uniffi::export]
+pub fn caret_beside_sketch(text: &str, caret_utf16: u32, previous_caret_utf16: u32) -> u32 {
+    let mut start = 0;
+    for line in text.split_inclusive('\n') {
+        let end = start + utf16_length(line);
+        let is_on_line = caret_utf16 >= start && (caret_utf16 < end || !line.ends_with('\n'));
+        if is_on_line && line.contains(is_sketch) {
+            let is_moving_back = caret_utf16 < previous_caret_utf16;
+            return if is_moving_back && start > 0 {
+                start - 1
+            } else {
+                end
+            };
+        }
+        start = end;
+    }
+    caret_utf16
+}
+
+#[uniffi::export]
+pub fn sketch_chosen_by_deletion(
+    text: &str,
+    start_utf16: u32,
+    end_utf16: u32,
+) -> Option<SketchLine> {
+    let (before, rest) = text.split_at_checked(byte_index(text, start_utf16))?;
+    let (deleted, after) = rest.split_at_checked(byte_index(rest, end_utf16 - start_utf16))?;
+    if deleted != "\n" {
+        return None;
+    }
+    let sketch_before = before.chars().next_back().filter(|last| is_sketch(*last));
+    let sketch_after = after.chars().next().filter(|next| is_sketch(*next));
+    let is_line_after_empty = after.starts_with('\n');
+    let is_line_before_empty = before.is_empty() || before.ends_with('\n');
+    let chosen = sketch_before
+        .filter(|_| !is_line_after_empty)
+        .or_else(|| sketch_after.filter(|_| !is_line_before_empty))?;
+    sketch_line(text, &chosen.to_string())
+}
+
 fn new_sketch() -> char {
     let [.., high, low] = Uuid::now_v7().into_bytes();
     let number = u32::from(u16::from_be_bytes([high, low])) % SKETCH_COUNT;
@@ -77,6 +117,31 @@ mod tests {
         assert_eq!(with_sketch_at("🥚 one", 3), "🥚 one\nSKETCH\n");
         assert_eq!(with_sketch_at("one\ntwo", 1), "one\nSKETCH\ntwo");
         assert_eq!(with_sketch_at("one\n\ntwo", 4), "one\nSKETCH\ntwo");
+    }
+
+    #[test]
+    fn the_caret_skips_over_a_sketch() {
+        let text = "one\n\u{F0001}\ntwo";
+        assert_eq!(caret_beside_sketch(text, 4, 3), 7);
+        assert_eq!(caret_beside_sketch(text, 6, 7), 3);
+        assert_eq!(caret_beside_sketch(text, 3, 7), 3);
+        assert_eq!(caret_beside_sketch(text, 10, 7), 10);
+        assert_eq!(caret_beside_sketch("\u{F0001}\ntwo", 0, 3), 3);
+    }
+
+    #[test]
+    fn deleting_next_to_a_sketch_chooses_it_first() {
+        let text = "one\n\u{F0001}\ntwo";
+        let line = Some(SketchLine {
+            start_utf16: 4,
+            end_utf16: 7,
+        });
+        assert_eq!(sketch_chosen_by_deletion(text, 6, 7), line);
+        assert_eq!(sketch_chosen_by_deletion(text, 3, 4), line);
+        assert_eq!(sketch_chosen_by_deletion(text, 4, 7), None);
+        assert_eq!(sketch_chosen_by_deletion(text, 8, 9), None);
+        assert_eq!(sketch_chosen_by_deletion("\u{F0001}\n\ntwo", 2, 3), None);
+        assert_eq!(sketch_chosen_by_deletion("one\n\n\u{F0001}\n", 4, 5), None);
     }
 
     #[test]

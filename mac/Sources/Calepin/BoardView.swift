@@ -5,12 +5,21 @@ final class BoardView: NSView {
   var tool = Tool.pen
   var onChange: () -> Void = {}
   var onPress: () -> Void = {}
+  var onDraw: () -> Void = {}
   var isDrawable = true {
     didSet {
-      applyColors()
+      fadeBorder()
       window?.invalidateCursorRects(for: self)
     }
   }
+  var isChosen = false {
+    didSet {
+      if isChosen != oldValue {
+        fadeBorder()
+      }
+    }
+  }
+  private(set) var sketchHeight: CGFloat = 0
 
   private let board: Board
   private let isSketch: Bool
@@ -59,21 +68,37 @@ final class BoardView: NSView {
 
   var isEmpty: Bool { board.isEmpty() }
 
-  func fitSketch(width: CGFloat) -> CGFloat {
-    let layout = board.sketchLayout(width: Float(width))
-    show(layout.viewport)
-    return CGFloat(layout.height)
+  func settleSketch(width: CGFloat) {
+    show(board.sketchViewport(width: Float(width)))
+    sketchHeight = CGFloat(board.sketchHeight(viewport: viewport, minHeight: 0))
+  }
+
+  private func growSketch() {
+    if isSketch {
+      sketchHeight = CGFloat(
+        board.sketchHeight(viewport: viewport, minHeight: Float(sketchHeight)))
+    }
+  }
+
+  private func fadeBorder() {
+    let fade = CABasicAnimation(keyPath: "borderColor")
+    fade.fromValue = paper.presentation()?.borderColor ?? paper.borderColor
+    fade.duration = 0.25
+    applyColors()
+    paper.add(fade, forKey: "border")
   }
 
   func undo() {
     alertOnFailure(board.undo)
     showSavedStrokes()
+    growSketch()
     onChange()
   }
 
   func redo() {
     alertOnFailure(board.redo)
     showSavedStrokes()
+    growSketch()
     onChange()
   }
 
@@ -88,6 +113,8 @@ final class BoardView: NSView {
 
   override func mouseDragged(with event: NSEvent) {
     show(board.touchMove(sample: sample(event)))
+    growSketch()
+    onDraw()
   }
 
   override func mouseUp(with event: NSEvent) {
@@ -157,14 +184,18 @@ final class BoardView: NSView {
     effectiveAppearance.performAsCurrentDrawingAppearance {
       withoutAnimation {
         paper.backgroundColor = NSColor.page.cgColor
-        paper.borderColor = NSColor.symbol.cgColor
-        paper.borderWidth = isSketch && isDrawable ? 1 : 0
+        paper.borderColor = borderColor.cgColor
+        paper.borderWidth = isSketch ? 1 : 0
         paper.cornerRadius = isSketch ? 7 : 0
         for stroke in [liveStroke] + savedStrokes.values {
           stroke.fillColor = NSColor.ink.cgColor
         }
       }
     }
+  }
+
+  private var borderColor: NSColor {
+    if isChosen { .ink } else if isDrawable { .symbol } else { .clear }
   }
 
   private func sample(_ event: NSEvent) -> Sample {

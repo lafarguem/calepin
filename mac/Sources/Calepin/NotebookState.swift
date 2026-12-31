@@ -60,6 +60,7 @@ final class NotebookState {
     }
   }
   @ObservationIgnored var onPenChange: () -> Void = {}
+  @ObservationIgnored var onPageClose: () -> Void = {}
   @ObservationIgnored var activeSketch: BoardView?
 
   let notebook: Notebook
@@ -234,8 +235,10 @@ final class NotebookState {
   }
 
   private func select(_ page: Item?) throws {
-    isPenOn = false
+    onPageClose()
+    onPageClose = {}
     onPenChange = {}
+    isPenOn = false
     selectedPage = page
     openedPage = nil
     openedPage = try page.flatMap(open)

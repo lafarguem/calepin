@@ -35,7 +35,10 @@ class BoardState(
 
     init {
         syncSavedPaths()
-        fitSketch()
+        if (sketchWidth != null) {
+            viewport = board.sketchViewport(sketchWidth.value)
+            settleSketch()
+        }
     }
 
     fun picture(size: DpSize) = board.picture(size.width.value, size.height.value)
@@ -49,7 +52,6 @@ class BoardState(
     fun touchUp() {
         reportFailure(board::touchUp)
         clearLivePath()
-        fitSketch()
     }
 
     fun touchCancel() {
@@ -60,26 +62,26 @@ class BoardState(
     fun undo() {
         reportFailure(board::undo)
         syncSavedPaths()
-        fitSketch()
+        growSketch()
     }
 
     fun redo() {
         reportFailure(board::redo)
         syncSavedPaths()
-        fitSketch()
+        growSketch()
     }
 
     fun moveViewport(before: Position, after: Position, zoom: Float) {
-        if (sketchWidth == null) {
-            viewport = viewportTransformed(viewport, before, after, zoom)
-        }
+        viewport = viewportTransformed(viewport, before, after, zoom)
     }
 
-    private fun fitSketch() {
+    fun settleSketch() {
+        sketchHeight = board.sketchHeight(viewport, 0f).dp
+    }
+
+    private fun growSketch() {
         if (sketchWidth != null) {
-            val layout = board.sketchLayout(sketchWidth.value)
-            viewport = layout.viewport
-            sketchHeight = layout.height.dp
+            sketchHeight = board.sketchHeight(viewport, sketchHeight.value).dp
         }
     }
 
@@ -89,6 +91,7 @@ class BoardState(
     private fun show(outlines: List<Outline>) {
         livePath = livePath.apply { add(outlines) }
         syncSavedPaths()
+        growSketch()
     }
 
     private fun clearLivePath() {

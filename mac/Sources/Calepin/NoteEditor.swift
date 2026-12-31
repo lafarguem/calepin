@@ -56,26 +56,31 @@ final class NoteTextView: NSTextView {
   var isPenOn = false {
     didSet {
       for sketch in sketches.values {
-        sketch.isDrawable = isPenOn
+        sketch.view.isDrawable = isPenOn
       }
-      if !isPenOn {
-        removeBlankSketches(except: nil)
-      } else {
+      if isPenOn {
         window?.makeFirstResponder(nil)
-        if sketches.isEmpty {
+        if sketches.values.allSatisfy(\.isLeaving) {
           addSketch(at: NSMaxRange(selectedRange()))
         }
+      } else {
+        settleSketches()
+        foldBlankSketches(except: nil)
+        window?.makeFirstResponder(self)
       }
     }
   }
   private var isDragging = false
-  private var sketches: [String: BoardView] = [:]
-  private var sketchStarts: [String: Int] = [:]
+  private var sketches: [String: NoteSketch] = [:]
+  private var addedSketch: String?
+  private var animation: CADisplayLink?
   private let nameLabel = NSTextField(wrappingLabelWithString: "")
 
   convenience init(text: String) {
     self.init(usingTextLayoutManager: false)
-    textContainer?.replaceLayoutManager(RoundedBackgroundLayoutManager())
+    let noteLayoutManager = NoteLayoutManager()
+    noteLayoutManager.delegate = noteLayoutManager
+    textContainer?.replaceLayoutManager(noteLayoutManager)
     autoresizingMask = .width
     isVerticallyResizable = true
     maxSize = NSSize(width: CGFloat.infinity, height: .infinity)
@@ -119,37 +124,109 @@ final class NoteTextView: NSTextView {
 
   func apply(_ spans: [MarkdownSpan]) {
     textStorage?.apply(spans)
-    sketchStarts = [:]
+    var starts: [String: Int] = [:]
     for span in spans {
       if case .sketch(let sketch) = span.style {
-        sketchStarts[sketch] = Int(span.startUtf16)
+        starts[sketch] = Int(span.startUtf16)
       }
     }
-    for (sketch, view) in sketches where sketchStarts[sketch] == nil {
-      view.removeFromSuperview()
-      sketches[sketch] = nil
+    for (id, sketch) in sketches where starts[id] == nil {
+      sketch.view.removeFromSuperview()
+      sketches[id] = nil
     }
-    for sketch in sketchStarts.keys where sketches[sketch] == nil {
-      if let view = openSketch(sketch) {
+    for (id, start) in starts {
+      if sketches[id] == nil, let view = openSketch(id) {
         view.isDrawable = isPenOn
-        sketches[sketch] = view
+        view.settleSketch(width: textWidth)
+        let sketch = NoteSketch(view: view)
+        sketch.shownHeight = id == addedSketch ? 0 : targetHeight(sketch)
+        sketches[id] = sketch
         addSubview(view)
       }
+      sketches[id]?.start = start
     }
-    fitSketches()
+    layOutSketches()
+    chooseSketches()
   }
 
-  func fitSketches() {
-    guard let textStorage, let textContainer, !sketchStarts.isEmpty else { return }
-    let width = textContainer.size.width - 2 * textContainer.lineFragmentPadding
-    guard width > 0 else { return }
+  func chooseSketches() {
+    let chosen = selectedRange()
+    for sketch in sketches.values {
+      sketch.view.isChosen = NSLocationInRange(sketch.start, chosen)
+    }
+  }
+
+  func animateSketches() {
+    if animation == nil {
+      animation = displayLink(target: self, selector: #selector(advanceSketches))
+      animation?.add(to: .main, forMode: .common)
+    }
+  }
+
+  func removeBlankSketches() {
+    for (id, sketch) in sketches where sketch.view.isEmpty {
+      removeSketch(id)
+    }
+  }
+
+  @objc private func advanceSketches(_ link: CADisplayLink) {
+    let elapsed = min(link.targetTimestamp - link.timestamp, 0.05)
+    var isMoving = false
+    for (id, sketch) in sketches {
+      let target = targetHeight(sketch)
+      let remaining = target - sketch.shownHeight
+      if abs(remaining) > 0.5 {
+        isMoving = true
+        sketch.shownHeight += remaining * (1 - exp(-elapsed * 14))
+      } else {
+        sketch.shownHeight = target
+        if sketch.isLeaving {
+          removeSketch(id)
+        }
+      }
+    }
+    layOutSketches()
+    layoutSubtreeIfNeeded()
+    if let addedSketch, let view = sketches[addedSketch]?.view {
+      let spaceForPenBar: CGFloat = 90
+      var shown = view.frame
+      shown.size.height += spaceForPenBar
+      scrollToVisible(shown)
+    }
+    if !isMoving {
+      addedSketch = nil
+      animation?.invalidate()
+      animation = nil
+    }
+  }
+
+  private var textWidth: CGFloat {
+    guard let textContainer else { return 0 }
+    return max(textContainer.size.width - 2 * textContainer.lineFragmentPadding, 1)
+  }
+
+  private func targetHeight(_ sketch: NoteSketch) -> CGFloat {
+    let isHidden = sketch.isLeaving || (sketch.view.isEmpty && !isPenOn)
+    return isHidden ? 0 : sketch.view.sketchHeight + 2 * NoteSketch.gap
+  }
+
+  private func settleSketches() {
+    for sketch in sketches.values {
+      sketch.view.settleSketch(width: textWidth)
+    }
+    animateSketches()
+  }
+
+  private func layOutSketches() {
+    guard let textStorage, !sketches.isEmpty else { return }
     textStorage.beginEditing()
-    for (sketch, start) in sketchStarts where start < textStorage.length {
-      guard let height = sketches[sketch]?.fitSketch(width: width) else { continue }
+    for sketch in sketches.values where sketch.start < textStorage.length {
+      let height = max(sketch.shownHeight, 1)
       let style = NSMutableParagraphStyle()
       style.minimumLineHeight = height
       style.maximumLineHeight = height
-      let line = (string as NSString).paragraphRange(for: NSRange(location: start, length: 0))
+      let line = (string as NSString).paragraphRange(
+        for: NSRange(location: sketch.start, length: 0))
       textStorage.addAttribute(.paragraphStyle, value: style, range: line)
     }
     textStorage.endEditing()
@@ -159,20 +236,23 @@ final class NoteTextView: NSTextView {
 
   private func addSketch(at cursor: Int) {
     let insertion = newSketchInsertion(text: string, cursorUtf16: UInt32(cursor))
+    addedSketch = insertion.sketch
     insertText(
       insertion.text, replacementRange: NSRange(location: Int(insertion.startUtf16), length: 0))
-    removeBlankSketches(except: insertion.sketch)
-    layoutSubtreeIfNeeded()
-    if let view = sketches[insertion.sketch] {
-      view.scrollToVisible(view.bounds)
-    }
+    foldBlankSketches(except: insertion.sketch)
+    animateSketches()
   }
 
-  private func removeBlankSketches(except kept: String?) {
-    for (sketch, view) in sketches where sketch != kept && view.isEmpty {
-      if let line = sketchLine(text: string, sketch: sketch) {
-        insertText("", replacementRange: NSRange(Int(line.startUtf16)..<Int(line.endUtf16)))
-      }
+  private func foldBlankSketches(except kept: String?) {
+    for (id, sketch) in sketches where id != kept && sketch.view.isEmpty {
+      sketch.isLeaving = true
+    }
+    animateSketches()
+  }
+
+  private func removeSketch(_ id: String) {
+    if let line = sketchLine(text: string, sketch: id) {
+      insertText("", replacementRange: NSRange(Int(line.startUtf16)..<Int(line.endUtf16)))
     }
   }
 
@@ -211,7 +291,11 @@ final class NoteTextView: NSTextView {
     let isNewWidth = newSize.width != frame.width
     super.setFrameSize(newSize)
     if isNewWidth {
-      fitSketches()
+      for sketch in sketches.values {
+        sketch.view.settleSketch(width: textWidth)
+        sketch.shownHeight = targetHeight(sketch)
+      }
+      layOutSketches()
     }
   }
 
@@ -231,18 +315,46 @@ final class NoteTextView: NSTextView {
 
   private func placeSketches() {
     guard let layoutManager, let textContainer else { return }
-    for (sketch, start) in sketchStarts where start < (string as NSString).length {
-      let glyph = layoutManager.glyphIndexForCharacter(at: start)
+    for sketch in sketches.values where sketch.start < (string as NSString).length {
+      let glyph = layoutManager.glyphIndexForCharacter(at: sketch.start)
       let line = layoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
       let padding = textContainer.lineFragmentPadding
-      sketches[sketch]?.frame = NSRect(
-        x: textContainerOrigin.x + padding, y: textContainerOrigin.y + line.minY,
-        width: line.width - 2 * padding, height: line.height)
+      let gap = min(NoteSketch.gap, line.height / 4)
+      sketch.view.frame = NSRect(
+        x: textContainerOrigin.x + padding, y: textContainerOrigin.y + line.minY + gap,
+        width: line.width - 2 * padding, height: line.height - 2 * gap)
     }
   }
 }
 
-private final class RoundedBackgroundLayoutManager: NSLayoutManager {
+private final class NoteSketch {
+  static let gap: CGFloat = 8
+
+  let view: BoardView
+  var shownHeight: CGFloat = 0
+  var start = 0
+  var isLeaving = false
+
+  init(view: BoardView) {
+    self.view = view
+  }
+}
+
+private final class NoteLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
+  func layoutManager(
+    _ layoutManager: NSLayoutManager,
+    shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+    lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+    baselineOffset: UnsafeMutablePointer<CGFloat>, in textContainer: NSTextContainer,
+    forGlyphRange glyphRange: NSRange
+  ) -> Bool {
+    let start = characterIndexForGlyph(at: glyphRange.location)
+    let style = textStorage?.attribute(.paragraphStyle, at: start, effectiveRange: nil)
+    // WHY: AppKit draws the caret as tall as the used rect, which includes the line spacing
+    lineFragmentUsedRect.pointee.size.height -= (style as? NSParagraphStyle)?.lineSpacing ?? 0
+    return true
+  }
+
   override func fillBackgroundRectArray(
     _ rects: UnsafePointer<NSRect>, count: Int, forCharacterRange range: NSRange, color: NSColor
   ) {
@@ -278,6 +390,9 @@ final class NoteController: NSObject, NSTextViewDelegate {
         textView?.isPenOn = state.isPenOn
       }
     }
+    state.onPageClose = { [weak textView] in
+      textView?.removeBlankSketches()
+    }
     return textView
   }
 
@@ -292,8 +407,32 @@ final class NoteController: NSObject, NSTextViewDelegate {
     refreshSuggestions(for: textView)
   }
 
+  func textView(
+    _ textView: NSTextView, willChangeSelectionFromCharacterRange old: NSRange,
+    toCharacterRange new: NSRange
+  ) -> NSRange {
+    guard new.length == 0 else { return new }
+    let caret = caretBesideSketch(
+      text: textView.string, caretUtf16: UInt32(new.location),
+      previousCaretUtf16: UInt32(old.location))
+    return NSRange(location: Int(caret), length: 0)
+  }
+
+  func textView(
+    _ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?
+  ) -> Bool {
+    guard replacementString == "",
+      let line = sketchChosenByDeletion(
+        text: textView.string, startUtf16: UInt32(range.location),
+        endUtf16: UInt32(NSMaxRange(range)))
+    else { return true }
+    textView.setSelectedRange(NSRange(Int(line.startUtf16)..<Int(line.endUtf16)))
+    return false
+  }
+
   func textViewDidChangeSelection(_ notification: Notification) {
     guard let textView = notification.object as? NoteTextView else { return }
+    textView.chooseSketches()
     refreshSuggestions(for: textView)
   }
 
@@ -324,7 +463,8 @@ final class NoteController: NSObject, NSTextViewDelegate {
       view.tool = state.tool
       state.activeSketch = view
     }
-    view.onChange = { [weak textView] in textView?.fitSketches() }
+    view.onDraw = { [weak textView] in textView?.animateSketches() }
+    view.onChange = view.onDraw
     return view
   }
 
@@ -400,7 +540,7 @@ extension NSTextStorage {
       addAttribute(
         .foregroundColor, value: page.linkColor.withAlphaComponent(0.5), range: range)
     case .sketch:
-      addAttribute(.foregroundColor, value: NSColor.clear, range: range)
+      addAttribute(.font, value: NSFont.systemFont(ofSize: 0.1), range: range)
     case .symbol:
       changeFonts(in: range) { .instrumentSans(size: $0.pointSize) }
       addAttribute(.foregroundColor, value: NSColor.symbol, range: range)

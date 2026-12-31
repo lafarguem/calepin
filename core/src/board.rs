@@ -19,12 +19,6 @@ pub enum Tool {
 const MIN_SKETCH_HEIGHT: f32 = 140.0;
 const SPACE_BELOW_SKETCH: f32 = 50.0;
 
-#[derive(Clone, Copy, Debug, PartialEq, uniffi::Record)]
-pub struct SketchLayout {
-    pub viewport: Viewport,
-    pub height: f32,
-}
-
 #[derive(uniffi::Object)]
 pub struct Board {
     state: Mutex<State>,
@@ -89,14 +83,26 @@ impl Board {
         self.state.lock().strokes.is_empty()
     }
 
-    pub fn sketch_layout(&self, width: f32) -> SketchLayout {
+    pub fn sketch_viewport(&self, width: f32) -> Viewport {
+        let drawn = Bounds::around(self.state.lock().strokes.values());
         let mut viewport = viewport_identity();
-        let mut height = MIN_SKETCH_HEIGHT;
-        if let Some(Bounds { max, .. }) = Bounds::around(self.state.lock().strokes.values()) {
+        if let Some(Bounds { max, .. }) = drawn {
             viewport.scale = (width / (max.x + MAX_RADIUS)).min(1.0);
-            height = height.max(max.y * viewport.scale + SPACE_BELOW_SKETCH);
         }
-        SketchLayout { viewport, height }
+        viewport
+    }
+
+    pub fn sketch_height(&self, viewport: Viewport, min_height: f32) -> f32 {
+        let state = self.state.lock();
+        let being_drawn = match &state.gesture {
+            Some(Gesture::Drawing { stroke, .. }) => Some(stroke),
+            Some(Gesture::Erasing { .. }) | None => None,
+        };
+        let drawn = Bounds::around(state.strokes.values().chain(being_drawn));
+        let needed = drawn.map_or(0.0, |drawn| {
+            drawn.max.y * viewport.scale + SPACE_BELOW_SKETCH
+        });
+        needed.max(MIN_SKETCH_HEIGHT).max(min_height)
     }
 
     pub fn stroke_ids(&self) -> Vec<String> {
