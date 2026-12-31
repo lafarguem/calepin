@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Calepin design</title>
+<meta name="claude:search" content="The settled design of Calepin, a notes and whiteboard app for macOS and Android. A reference sheet with the app icon, colours, typeface, and the page list, note and whiteboard screens on phone and Mac, in light and then in dark.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Caveat:wght@500&family=Instrument+Sans:wght@400..700&display=swap">
+<style>
+.light{--page:#ffffff;--side:#f6f6f6;--ink:#1b1b1b;--faint:#6c6c6c;--symbol:#9a9a9a;--line:#e7e7e7;--selected:#e9e9e9;--note-link:#d6d6d6;--web-link:#2453f0}
+.dark{--page:#161616;--side:#1d1d1d;--ink:#ececec;--faint:#9c9c9c;--symbol:#727272;--line:#2c2c2c;--selected:#2d2d2d;--note-link:#4a4a4a;--web-link:#8fa9ff}
+
+*{box-sizing:border-box;min-width:0;margin:0}
+body{font:16px/1.5 'Instrument Sans',sans-serif;overflow-x:clip}
+.sheet{background:var(--page);color:var(--ink);padding:36px max(16px,calc(50vw - 588px)) 48px}
+h1{font-size:44px;line-height:1.05;letter-spacing:-.02em}
+h2{font-size:22px;margin:36px 0 14px}
+.intro{display:flex;align-items:center;gap:20px}
+.intro p{color:var(--faint);max-width:52ch}
+.icon{width:88px;flex:none;border-radius:23%;box-shadow:0 0 0 1px #8886}
+.strip{display:flex;gap:24px;overflow-x:auto;padding:2px}
+.swatches{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:12px;font-size:14px}
+.swatches i{display:block;height:56px;border-radius:10px;box-shadow:inset 0 0 0 1px #8886;margin-bottom:6px}
+.swatches span{display:block;color:var(--faint)}
+
+.phone,.mac{position:relative;flex:none;display:flex;overflow:hidden;background:var(--page);box-shadow:0 0 0 1.5px #8886}
+.phone{width:360px;height:740px;flex-direction:column;border-radius:34px;font-size:17px}
+.mac{width:900px;height:580px;border-radius:14px;font-size:16px;zoom:.63}
+.status{display:flex;justify-content:space-between;padding:8px 22px 0;font-size:13px;font-weight:600}
+.gesture{width:110px;height:4px;margin:8px auto;border-radius:2px;background:var(--ink);opacity:.6;flex:none}
+
+.list{flex:1;display:flex;flex-direction:column}
+.phone .list{flex-direction:column-reverse}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:66px;padding:9px 20px 9px 24px;font-size:22px;line-height:1.35;font-weight:500;letter-spacing:-.01em}
+.row small{display:block;font-size:14px;font-weight:400;letter-spacing:0;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.picture{flex:none;width:84px;height:56px;padding:5px;border:1px solid var(--line);border-radius:10px;background:var(--side)}
+.create{display:flex;justify-content:space-around;padding:14px 16px 10px;font-weight:600;font-size:16px;color:var(--faint)}
+.create span{display:flex;align-items:center;gap:8px}
+
+aside{width:236px;flex:none;display:flex;flex-direction:column;background:var(--side)}
+.lights{display:flex;gap:8px;padding:18px}
+.lights i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.lights i+i{background:#febc2e}.lights i+i+i{background:#28c840}
+.mac .row{min-height:44px;margin:1px 10px;padding:6px 10px;border-radius:7px;font-size:14px}
+.mac .row.open{background:var(--selected)}
+.mac .row small{font-size:12px}
+.mac .picture{width:46px;height:32px;padding:3px;border-radius:6px;background:var(--page)}
+.mac .create{font-size:13px;color:var(--ink)}
+.content{flex:1;display:flex;flex-direction:column;position:relative}
+
+.note{flex:1;padding:52px 22px 0}
+.mac .note{padding:44px 70px 0}
+.note h3{font-size:28px;line-height:1.2;font-weight:600;margin-bottom:14px}
+.note h4{font-size:20px;line-height:1.5;font-weight:600;margin:14px 0 6px}
+.note p{margin-bottom:10px}
+.note i{font-style:normal;font-weight:400;color:var(--symbol)}
+.note s{color:var(--faint)}
+.note a{color:var(--web-link)}
+.to-note,.to-whiteboard{padding:2px 1px;border-radius:5px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.to-note{background:var(--note-link)}
+.to-whiteboard{background:var(--ink);color:var(--page)}
+.note .to-note i,.note .to-whiteboard i{color:inherit;opacity:.5}
+.sketch{display:block;height:140px;width:100%;margin:12px 0}
+.add-sketch{position:absolute;right:32px;bottom:42px;color:var(--faint)}
+
+.whiteboard{flex:1;width:100%;min-height:0}
+.tools{position:absolute;left:50%;bottom:28px;translate:-50%;display:flex;gap:4px;padding:4px;border-radius:30px;background:var(--page);box-shadow:0 0 0 1px var(--line),0 4px 16px #0002}
+.tools span{display:grid;place-items:center;width:64px;height:52px;border-radius:26px}
+.tools .active{background:var(--selected)}
+
+svg{display:block;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
+.picture svg{width:100%;height:100%;stroke-width:8}
+.picture .garden{stroke-width:3.4}
+svg.control{width:26px;height:26px;stroke-width:1.5}
+.create svg.control{width:20px;height:20px}
+svg text{font:500 21px Caveat,cursive;fill:currentColor;stroke:none}
+@media(max-width:700px){.mac{zoom:.4}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<script>
+const drawings = {
+  shelf: 'M12 92C25 92 60 90 90 90C120 90 157 92 190 92C223 92 272 90 288 89M14 101C32 101 75 100 120 100C165 100 258 99 286 99M12 92C12 94 14 100 14 101M288 89C288 91 286 97 286 99M52 101C52 104 51 118 53 118C55 118 64 105 66 102M240 100C240 103 243 117 241 117C239 117 229 104 227 101M42 58C43 63 41 83 46 88C51 93 65 94 70 89C75 84 77 63 75 58C73 53 64 60 58 60C52 60 45 58 42 58M58 58C58 55 58 44 56 38C54 32 46 25 44 22M57 48C58 45 62 34 66 30C70 26 81 23 82 24C83 25 78 34 74 38C70 42 62 45 59 46M55 38C52 38 44 38 40 36C36 34 28 27 28 24C28 21 37 18 42 20C47 22 54 33 56 36M112 66C113 69 114 80 118 84C122 88 128 90 134 90C140 90 148 88 152 84C156 80 161 68 158 66C155 64 142 69 134 69C126 69 116 66 112 66M186 90C186 82 183 48 185 40C187 32 196 31 198 39C200 47 199 82 199 90M200 90C200 83 199 55 201 48C203 41 212 41 214 48C216 55 213 83 213 90M216 89C218 82 224 53 228 46C232 39 240 42 240 49C240 56 231 83 229 90M14 132C35 132 95 131 140 131C185 131 262 132 286 132M22 127C21 128 14 130 14 132C14 134 21 137 22 138M278 127C279 128 286 130 286 132C286 134 279 137 278 138',
+  plan: 'M128 421L320 420L322 118L40 120L41 420L60 421L62 356C92 360 118 386 128 421M110 111L230 110M40 166L272 164L271 119M126 142a24 12 0 1 1 48 0a24 12 0 1 1 -48 0M122 300a48 45 0 1 1 96 0a48 45 0 1 1 -96 0M155 235a15 13 0 1 1 30 0a15 13 0 1 1 -30 0M155 365a15 13 0 1 1 30 0a15 13 0 1 1 -30 0M88 300a13 15 0 1 1 26 0a13 15 0 1 1 -26 0M226 300a13 15 0 1 1 26 0a13 15 0 1 1 -26 0',
+  arrow: 'M262 468C288 420 294 300 296 182M284 198L296 180L307 199',
+  garden: 'M20 30L90 28L92 70L22 72zM110 30L180 28L178 72L112 70zM32 50a8 8 0 1 1 16 0a8 8 0 1 1 -16 0M62 50a8 8 0 1 1 16 0a8 8 0 1 1 -16 0M123 46a7 9 0 1 1 14 0a7 9 0 1 1 -14 0M151 54a7 9 0 1 1 14 0a7 9 0 1 1 -14 0',
+}
+const controls = {
+  plus: 'M12 5v14M5 12h14',
+  sketch: 'M3 15L7 7L10 7L9 14L12 15L16 8L18 9L17 15L21 14',
+  pen: 'M4 20L6 14L16 4L20 8L10 18zM13 7L17 11',
+  eraser: 'M8 19L3 14L13 4L20 11L12 19zM8 9L15 16M12 19H21',
+  undo: 'M9 5L4 10L9 15M4 10H14L19 12V17L15 19H11',
+  redo: 'M15 5L20 10L15 15M20 10H10L5 12V17L9 19H13',
+}
+const roles = {
+  page: 'notes, whiteboards', side: 'Mac sidebar, Android pictures', ink: 'text, strokes', faint: 'first lines, controls',
+  symbol: 'Markdown symbols', line: 'thin borders', selected: 'open page, active tool',
+  'note-link': 'links to notes', 'web-link': 'web links only',
+}
+const pagesNewestFirst = [
+  { name: 'Kitchen shelves', firstLine: 'One oak plank above the sink' },
+  { name: 'Kitchen plan', picture: `<svg viewBox="30 100 300 330"><path d="${drawings.plan}"/></svg>` },
+  { name: 'Crêpes', firstLine: '250 g flour, 4 eggs, half a litre of milk' },
+  { name: 'Weekend in Lisbon', firstLine: 'Train to Belém on Saturday morning' },
+  { name: 'Garden beds', picture: `<svg class="garden" viewBox="12 22 176 56"><path d="${drawings.garden}"/></svg>` },
+  { name: 'Books to read', firstLine: 'Start with the short ones' },
+]
+const control = name => `<svg class="control" viewBox="0 0 24 24"><path d="${controls[name]}"/></svg>`
+const pageList = open => `
+  <div class="list">${pagesNewestFirst.map(page => `
+    <div class="row ${page.name === open ? 'open' : ''}">
+      <div>${page.name}${page.firstLine ? `<small>${page.firstLine}</small>` : ''}</div>
+      ${page.picture ? `<div class="picture">${page.picture}</div>` : ''}
+    </div>`).join('')}
+  </div>
+  <div class="create"><span>${control('plus')}Note</span><span>${control('plus')}Whiteboard</span></div>`
+const note = `
+  <div class="note">
+    <h3>Kitchen shelves</h3>
+    <p>One oak plank above the sink, on <b><i>**</i>hidden brackets<i>**</i></b>. Fill the old holes first, see <span class="to-note"><i>[[</i>Wall repair<i>]]</i></span>.</p>
+    <svg class="sketch" viewBox="0 0 300 150"><path d="${drawings.shelf}"/><text x="132" y="149">120 cm</text></svg>
+    <p>Room layout: <span class="to-whiteboard"><i>[[</i>Kitchen plan<i>]]</i></span></p>
+    <h4><i>## </i>To buy</h4>
+    <p><i>- [ ]</i> plank from <i>[</i><a>the sawmill</a><i>](https://sawmill.example)</i><br><i>- [x]</i> <s>wall plugs</s></p>
+  </div>
+  <div class="add-sketch">${control('sketch')}</div>`
+const whiteboard = `
+  <svg class="whiteboard" viewBox="0 40 360 560"><path d="${drawings.plan}${drawings.arrow}"/><text x="136" y="98">window</text><text x="152" y="306">table</text><text x="212" y="490">shelves here!</text></svg>
+  <div class="tools"><span class="active">${control('pen')}</span><span>${control('eraser')}</span><span>${control('undo')}</span><span>${control('redo')}</span></div>`
+const phone = screen => `<div class="phone"><div class="status"><span>12:30</span><span>84%</span></div>${screen}<div class="gesture"></div></div>`
+const mac = (open, screen) => `<div class="mac"><aside><div class="lights"><i></i><i></i><i></i></div>${pageList(open)}</aside><div class="content">${screen}</div></div>`
+const icon = '<img class="icon" src="icon.svg" alt="Calepin icon">'
+const sheet = (mode, title, intro) => `
+  <section class="sheet ${mode}">
+    <div class="intro">${icon}<div><h1>${title}</h1><p>${intro}</p></div></div>
+    <h2>Android</h2>
+    <div class="strip">${[pageList(), note, whiteboard].map(phone).join('')}</div>
+    <h2>Mac</h2>
+    <div class="strip">${mac('Kitchen shelves', note)}${mac('Kitchen plan', whiteboard)}</div>
+    <h2>Colours</h2>
+    <div class="swatches">${Object.entries(roles).map(([role, use]) => `<div><i style="background:var(--${role})"></i>${role.replace('-', ' ')}<span>${use}</span></div>`).join('')}</div>
+  </section>`
+document.body.innerHTML =
+  sheet('light', 'Calepin', 'The settled design, light first and then dark. Instrument Sans everywhere, black and white, blue only for links that leave the app.') +
+  sheet('dark', 'Calepin, dark', 'Black and white swap. The icon stays the same.')
+</script>
+</body>
+</html>

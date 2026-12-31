@@ -1,6 +1,10 @@
 # Design
 
-Quiet, almost invisible. The owner chose everything here; ask before changing or adding to it. [Mockups](https://claude.ai/artifact/B7JsuUDXaUtKXiDn9zGPzE), private to the owner: list "Preview", links "Filled", icon "A".
+Quiet, almost invisible. The owner chose everything here; ask before changing or adding to it.
+
+![The whole design, light then dark](design/mockup.png)
+
+[design/mockup.html](design/mockup.html) is the reference for every colour, size and spacing: its CSS pixels are points on the Mac and dp or sp on Android. This file only says what the mockup cannot show. After editing the mockup, take the picture again.
 
 ## Principles
 
@@ -10,37 +14,15 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 4. Controls are few and faint. Nothing decorates.
 5. Light and dark follow the system. Black and white swap; nothing else changes.
 
-## Colours
+## Colours and type
 
-| Role | Light | Dark | Used for |
-|---|---|---|---|
-| page | `#ffffff` | `#161616` | notes, whiteboards, page list on Android |
-| side | `#f6f6f6` | `#1d1d1d` | Mac sidebar, whiteboard pictures on Android |
-| ink | `#1b1b1b` | `#ececec` | text, strokes, active icons |
-| faint | `#6c6c6c` | `#9c9c9c` | first lines, inactive controls, ticked tasks |
-| symbol | `#9a9a9a` | `#727272` | Markdown symbols |
-| line | `#e7e7e7` | `#2c2c2c` | thin borders |
-| selected | `#e9e9e9` | `#2d2d2d` | selected page on the Mac, active tool |
-| note link | `#d6d6d6` | `#4a4a4a` | background of links to notes |
-| web link | `#2453f0` | `#8fa9ff` | web links, nothing else |
-
-`core` should hold these values once for both apps. When it does, delete this table.
-
-## Type
-
-Instrument Sans everywhere, bundled with both apps (SIL Open Font License). Code stays monospaced.
-
-| | Android | Mac |
-|---|---|---|
-| Name in the page list | 22 medium | 14 medium |
-| First line in the page list | 14 regular | 12 regular |
-| Name above a page | 28 semibold | 28 semibold |
-| Note text | 17 regular | 16 regular |
+- The colour names in the mockup are the names to use in code. `core` holds the values once for both apps.
+- Instrument Sans is bundled with both apps (SIL Open Font License). Code stays monospaced. Caveat in the mockup only stands in for handwriting.
 
 ## Page list
 
 - Note: its name, with its first line below in faint, cut to one line.
-- Whiteboard: its name, with a small picture of the whole drawing on the right, ink on a rounded tile with a thin border. 84 × 56 on Android, 46 × 32 on the Mac.
+- Whiteboard: its name, with a small picture of the whole drawing on the right, ink on a rounded tile with a thin border.
 - No icons and no dividers.
 - "+ Note" and "+ Whiteboard" sit at the bottom on both platforms, in faint on Android.
 
