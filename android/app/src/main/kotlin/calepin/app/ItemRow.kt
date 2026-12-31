@@ -28,13 +28,14 @@ fun ItemRow(
     activate: () -> Unit,
     depth: Int = 0,
     pageCount: UInt? = null,
+    isDragged: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val colours = LocalColours.current
     Row(
         Modifier
             .fillMaxWidth()
-            .clickable(onClick = activate)
+            .clickable(enabled = !isDragged, onClick = activate)
             .then(modifier)
             .heightIn(min = 66.dp)
             .padding(start = 24.dp + 20.dp * depth, top = 9.dp, end = 20.dp, bottom = 9.dp),

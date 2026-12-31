@@ -1,7 +1,6 @@
 package calepin.app
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,12 +13,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import calepin.core.ControlIcon
 import calepin.core.Tool
@@ -43,12 +39,7 @@ private fun BoardTools(state: BoardState, modifier: Modifier) {
     val colours = LocalColours.current
     Row(
         modifier
-            .dropShadow(
-                CircleShape,
-                Shadow(16.dp, Color.Black.copy(alpha = 0.13f), offset = DpOffset(0.dp, 4.dp)),
-            )
-            .background(colours.page, CircleShape)
-            .border(1.dp, colours.line, CircleShape)
+            .floating(CircleShape, colours)
             .padding(4.dp),
         Arrangement.spacedBy(4.dp),
     ) {
