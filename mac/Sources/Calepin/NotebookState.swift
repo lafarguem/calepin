@@ -91,6 +91,7 @@ final class NotebookState {
   }
 
   func save(_ naming: Naming, name: String) {
+    self.naming = nil
     alertOnFailure {
       switch naming {
       case .create(let kind, let folderId):
@@ -135,6 +136,7 @@ final class NotebookState {
   }
 
   func delete(_ item: Item) {
+    askedDeletion = nil
     alertOnFailure {
       if item.isDeleted {
         try notebook.deleteForever(id: item.id)
