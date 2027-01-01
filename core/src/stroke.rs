@@ -7,6 +7,11 @@ use crate::pen::{MAX_RADIUS, Pen, Sample};
 
 const ERASER_RADIUS: f32 = 10.0;
 
+#[uniffi::export]
+pub fn eraser_radius() -> f32 {
+    ERASER_RADIUS
+}
+
 pub type Strokes = BTreeMap<String, Stroke>;
 
 #[derive(Clone, Copy, Debug)]

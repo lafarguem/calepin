@@ -67,6 +67,7 @@ Both backgrounds have slightly rounded corners and must stay obvious in dark mod
 - The caret is as tall as the letters.
 - Whiteboard tools float at the bottom centre in a rounded bar: pen, eraser, select, undo, redo, as thin line icons. The active tool has the selected colour behind it.
 - Select: drawing a loop around ink, or tapping a stroke, selects it. A dashed faint box shows the selection, and dragging it moves the ink. Tapping elsewhere or changing tool lets go.
+- Mac pointers: a pen for the pen, a circle as large as what the eraser removes, a lasso for select, and a hand over a selection that can be moved.
 - Strokes use ink on page. The feel of drawing does not change.
 
 ## Android

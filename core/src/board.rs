@@ -112,6 +112,10 @@ impl Board {
         self.state.lock().selected_ids.clear();
     }
 
+    pub fn can_grab_selection(&self, position: Position) -> bool {
+        self.state.lock().can_grab_selection(position)
+    }
+
     pub fn selection_line(&self) -> Vec<Position> {
         let state = self.state.lock();
         match &state.gesture {
@@ -149,10 +153,7 @@ impl State {
     fn touch_down(&mut self, tool: Tool, sample: Sample) -> Vec<Outline> {
         self.touch_cancel();
         let position = sample.position;
-        let is_grabbing = tool == Tool::Select
-            && self
-                .selection_bounds()
-                .is_some_and(|bounds| bounds.expanded(SELECTION_MARGIN).contains(position));
+        let is_grabbing = tool == Tool::Select && self.can_grab_selection(position);
         if !is_grabbing {
             self.selected_ids.clear();
         }
@@ -273,6 +274,11 @@ impl State {
             .iter()
             .filter_map(|id| self.strokes.get(id));
         Bounds::around(selected).map(|bounds| bounds.expanded(SELECTION_MARGIN))
+    }
+
+    fn can_grab_selection(&self, position: Position) -> bool {
+        self.selection_bounds()
+            .is_some_and(|bounds| bounds.expanded(SELECTION_MARGIN).contains(position))
     }
 
     fn move_selected(&mut self, by: Position) {
@@ -563,8 +569,10 @@ mod tests {
         tap(203.0);
         let corner = Position { x: 188.0, y: -12.0 };
         assert_eq!(whiteboard.board.selection_line()[0], corner);
+        assert!(whiteboard.board.can_grab_selection(corner));
         tap(400.0);
         assert_eq!(whiteboard.board.selection_line(), []);
+        assert!(!whiteboard.board.can_grab_selection(corner));
         whiteboard.drag(Tool::Select, sample(200.0, 50.0), sample(250.0, 50.0));
         assert_eq!(whiteboard.starts(), [(100.0, 0.0), (200.0, 0.0)]);
     }
