@@ -132,17 +132,26 @@ final class NotebookState {
         if FileManager.default.fileExists(atPath: folder.path) {
           try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
         }
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        for file in files {
-          let url = folder.appending(path: file.path)
-          try FileManager.default.createDirectory(
-            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-          try Data(file.contents.utf8).write(to: url)
-        }
+        _ = try write(files, into: folder)
       }
       NSWorkspace.shared.activateFileViewerSelecting([folder])
     } catch {
       NSAlert(error: error).runModal()
+    }
+  }
+
+  func share(_ page: Item) {
+    alertOnFailure {
+      let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+      let files = try write(notebook.sharedFiles(pageId: page.id), into: folder)
+      if let window = NSApp.windows.first(where: \.canBecomeMain), let view = window.contentView {
+        let mouse = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        let anchor = CGRect(
+          x: min(max(mouse.x, 0), view.bounds.maxX - 1),
+          y: min(max(mouse.y, 0), view.bounds.maxY - 1), width: 1, height: 1)
+        NSSharingServicePicker(items: files).show(
+          relativeTo: anchor, of: view, preferredEdge: .maxX)
+      }
     }
   }
 
@@ -442,5 +451,16 @@ final class NotebookState {
     case .note(let note, _): .line(note.firstLine())
     case .whiteboard(let boardView): .picture(boardView.picture(size: PagePreview.pictureSize))
     }
+  }
+}
+
+private func write(_ files: [ExportedFile], into folder: URL) throws -> [URL] {
+  try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+  return try files.map { file in
+    let url = folder.appending(path: file.path)
+    try FileManager.default.createDirectory(
+      at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data(file.contents.utf8).write(to: url)
+    return url
   }
 }

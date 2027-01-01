@@ -4,7 +4,7 @@ use parking_lot::Mutex;
 use rusqlite::params;
 
 use crate::board::Board;
-use crate::export::{ExportedFile, exported_files};
+use crate::export::{ExportedFile, exported_files, shared_files};
 use crate::history::{PageHistory, PageVersion};
 use crate::index::{Entry, Index, ItemKind, Tree};
 use crate::item_list::{Destination, Item, ListDirection, RowBuilder, RowLists, destinations};
@@ -173,6 +173,11 @@ impl Notebook {
     pub fn exported_files(&self) -> Result<Vec<ExportedFile>, StorageError> {
         let tree = self.index.lock().tree()?;
         exported_files(&self.database, &tree)
+    }
+
+    pub fn shared_files(&self, page_id: &str) -> Result<Vec<ExportedFile>, StorageError> {
+        let tree = self.index.lock().tree()?;
+        shared_files(&self.database, &tree, page_id)
     }
 
     pub fn versions_newest_first(&self, id: &str) -> Result<Vec<PageVersion>, StorageError> {
@@ -787,9 +792,9 @@ mod tests {
         sketch.touch_up().unwrap();
 
         let exported = notebook.exported_files().unwrap();
-        assert!(exported[0].contents.contains("<path"));
+        assert!(exported[1].contents.contains("<path"));
         assert_eq!(
-            exported[1].contents,
+            exported[0].contents,
             "🥚\n\n\nOak\n\n![Drawing](<Shelves.svg>)\n"
         );
 
@@ -1032,6 +1037,21 @@ mod tests {
             ]
         );
         assert!(contents("House- old/Plan -1.svg").contains("viewBox=\"0 0 124.0 124.0\""));
+    }
+
+    #[test]
+    fn sharing_a_page_gives_only_its_own_text_and_drawing() {
+        let (_folder, notebook, house) = with_house();
+        let plan = create(&notebook, ItemKind::Whiteboard, "Plan", Some(&house));
+        let note = create(&notebook, ItemKind::Note, "Note", Some(&house));
+        let board = notebook.open_whiteboard(&plan.id).unwrap();
+        draw(&board, (0.0, 0.0), (50.0, 50.0));
+        let paths = |page: &Item| -> Vec<String> {
+            let files = notebook.shared_files(&page.id).unwrap().into_iter();
+            files.map(|file| file.path).collect()
+        };
+        assert_eq!(paths(&plan), ["Plan.md", "Plan.svg"]);
+        assert_eq!(paths(&note), ["Note.md"]);
     }
 
     #[test]

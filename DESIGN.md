@@ -67,6 +67,7 @@ A floating panel on the page colour, over a dimmed window. The main button is pa
 ## Export
 
 - Mac: File, then "Export as Markdown…". It saves a folder with the day's date and shows it in Finder. Android: "+", then "Export as Markdown". It saves a zip with the day's date.
+- One page: "Share" in its context menu or sheet, and "Share Page…" in the File menu, open the system's share menu with its Markdown file, and its drawing if it has one.
 - Every page becomes a Markdown file, in the same folders. Drawings are pictures beside it, black on white, shown at the end of the page. Recently deleted pages are left out.
 - Links keep working in apps that follow `[[name]]`. A name that cannot be a file name is changed, and the links to it with it.
 

@@ -29,6 +29,8 @@ struct CalepinApp: App {
           Divider()
           Button("Page History…") { state.selectedPage.map(state.showHistory) }
             .disabled(state.selectedPage == nil)
+          Button("Share Page…") { state.selectedPage.map(state.share) }
+            .disabled(state.selectedPage == nil)
           Button("Sync with Another Device…") { state.isSyncShown = true }
           Button("Export as Markdown…", action: state.askWhereToExport)
         }
