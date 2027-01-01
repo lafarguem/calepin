@@ -1,8 +1,11 @@
 use loro::{LoroMap, LoroValue, UndoManager, ValueOrContainer};
 use uuid::Uuid;
 
+use crate::geometry::Position;
 use crate::storage::{Database, SavedDocument, StorageError};
 use crate::stroke::{Stroke, Strokes};
+
+const OUTSIDE_UNDO: &str = "outside-undo";
 
 pub struct StrokeStorage {
     saved: SavedDocument,
@@ -12,9 +15,11 @@ pub struct StrokeStorage {
 impl StrokeStorage {
     pub fn open(database: Database, id: &str) -> Result<Self, StorageError> {
         let saved = SavedDocument::open(database, id)?;
+        let mut undo_manager = UndoManager::new(&saved.document);
+        undo_manager.add_exclude_origin_prefix(OUTSIDE_UNDO);
         Ok(Self {
-            undo_manager: UndoManager::new(&saved.document),
             saved,
+            undo_manager,
         })
     }
 
@@ -23,7 +28,8 @@ impl StrokeStorage {
         self.stroke_map().for_each(|id, value| {
             if let Ok(found) = &mut strokes {
                 match decoded(&value) {
-                    Some(stroke) => {
+                    Some(mut stroke) => {
+                        stroke.move_by(self.offset(id));
                         found.insert(id.to_owned(), stroke);
                     }
                     None => strokes = Err(StorageError::Stroke),
@@ -36,7 +42,6 @@ impl StrokeStorage {
     pub fn add(&self, stroke: &Stroke) -> Result<String, StorageError> {
         let id = Uuid::now_v7().to_string();
         self.stroke_map().insert(&id, stroke.to_bytes())?;
-        self.saved.document.commit();
         Ok(id)
     }
 
@@ -44,7 +49,19 @@ impl StrokeStorage {
         for id in ids {
             self.stroke_map().delete(id)?;
         }
-        self.saved.document.commit();
+        Ok(())
+    }
+
+    pub fn move_by<'a>(
+        &self,
+        ids: impl Iterator<Item = &'a String>,
+        by: Position,
+    ) -> Result<(), StorageError> {
+        for id in ids {
+            let Position { x, y } = self.offset(id).moved(by);
+            let bytes = [x.to_le_bytes(), y.to_le_bytes()].concat();
+            self.offset_map().insert(id, bytes)?;
+        }
         Ok(())
     }
 
@@ -62,6 +79,22 @@ impl StrokeStorage {
         self.saved.save()
     }
 
+    pub fn save_outside_undo(&mut self) -> Result<(), StorageError> {
+        self.saved.document.set_next_commit_origin(OUTSIDE_UNDO);
+        self.saved.save()
+    }
+
+    fn offset(&self, id: &str) -> Position {
+        self.offset_map()
+            .get(id)
+            .and_then(|value| decoded_offset(&value))
+            .unwrap_or(Position { x: 0.0, y: 0.0 })
+    }
+
+    fn offset_map(&self) -> LoroMap {
+        self.saved.document.get_map("offsets")
+    }
+
     fn stroke_map(&self) -> LoroMap {
         self.saved.document.get_map("strokes")
     }
@@ -72,4 +105,17 @@ fn decoded(value: &ValueOrContainer) -> Option<Stroke> {
         ValueOrContainer::Value(LoroValue::Binary(bytes)) => Stroke::from_bytes(bytes),
         _ => None,
     }
+}
+
+fn decoded_offset(value: &ValueOrContainer) -> Option<Position> {
+    let ValueOrContainer::Value(LoroValue::Binary(bytes)) = value else {
+        return None;
+    };
+    let (&[x, y], []) = bytes.as_chunks::<4>() else {
+        return None;
+    };
+    Some(Position {
+        x: f32::from_le_bytes(x),
+        y: f32::from_le_bytes(y),
+    })
 }

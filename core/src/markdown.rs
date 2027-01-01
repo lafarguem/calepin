@@ -26,7 +26,6 @@ pub enum MarkdownStyle {
     WebLink { url: String },
     PageLink { page: LinkedPage },
     PageLinkSymbol { page: LinkedPage },
-    Sketch { sketch: String },
     Symbol,
 }
 
@@ -52,20 +51,7 @@ pub fn markdown_spans(
         styler.add(&event, range);
     }
     styler.add_symbols_until(text.len());
-    styler.styled.extend(sketches(text));
     to_utf16(text, styler.styled)
-}
-
-fn sketches(text: &str) -> impl Iterator<Item = (Range<usize>, MarkdownStyle)> {
-    text.char_indices()
-        .filter(|(_, character)| is_sketch(*character))
-        .map(|(start, character)| {
-            let sketch = character.to_string();
-            (
-                start..start + character.len_utf8(),
-                MarkdownStyle::Sketch { sketch },
-            )
-        })
 }
 
 struct Styler<'a, F> {

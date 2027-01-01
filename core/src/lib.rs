@@ -17,7 +17,7 @@ mod stroke_storage;
 mod text_position;
 mod viewport;
 
-pub use board::{Board, Tool};
+pub use board::{Board, StrokePlacement, Tool};
 pub use geometry::{Outline, Position};
 pub use index::ItemKind;
 pub use item_list::{Destination, Item, ListDirection, Row, RowLists};
@@ -29,11 +29,9 @@ pub use notebook::Notebook;
 pub use palette::{Palette, palette_rgb};
 pub use pen::Sample;
 pub use search::{Search, SearchResult};
-pub use sketch::{
-    SketchInsertion, SketchLine, caret_beside_sketch, new_sketch_insertion,
-    sketch_chosen_by_deletion, sketch_line,
-};
+pub use sketch::{FormerSketch, TextWithFormerSketches};
 pub use storage::StorageError;
+pub use text_position::first_line_after_edit_utf16;
 pub use viewport::{Viewport, viewport_identity, viewport_to_board, viewport_transformed};
 
 uniffi::setup_scaffolding!();

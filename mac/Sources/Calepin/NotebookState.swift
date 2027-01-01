@@ -4,12 +4,12 @@ import Observation
 import SwiftUI
 
 enum OpenedPage {
-  case note(Note)
+  case note(Note, ink: BoardView)
   case whiteboard(BoardView)
 
   var id: ObjectIdentifier {
     switch self {
-    case .note(let note): ObjectIdentifier(note)
+    case .note(let note, _): ObjectIdentifier(note)
     case .whiteboard(let boardView): ObjectIdentifier(boardView)
     }
   }
@@ -55,13 +55,12 @@ final class NotebookState {
   var search: SearchState?
   var isPenOn = false {
     didSet {
-      activeSketch = nil
-      onPenChange()
+      if case .note(_, let ink) = openedPage {
+        ink.isDrawable = isPenOn
+        ink.window?.makeFirstResponder(isPenOn ? nil : ink.superview)
+      }
     }
   }
-  @ObservationIgnored var onPenChange: () -> Void = {}
-  @ObservationIgnored var onPageClose: () -> Void = {}
-  @ObservationIgnored var activeSketch: BoardView?
 
   let notebook: Notebook
   private var expandedFolderIds: Set<String> = []
@@ -231,13 +230,14 @@ final class NotebookState {
   }
 
   private var activeBoard: BoardView? {
-    if case .whiteboard(let boardView) = openedPage { boardView } else { activeSketch }
+    switch openedPage {
+    case .whiteboard(let boardView): boardView
+    case .note(_, let ink): isPenOn ? ink : nil
+    case nil: nil
+    }
   }
 
   private func select(_ page: Item?) throws {
-    onPageClose()
-    onPageClose = {}
-    onPenChange = {}
     isPenOn = false
     selectedPage = page
     openedPage = nil
@@ -261,7 +261,10 @@ final class NotebookState {
     case .folder:
       return nil
     case .note:
-      return .note(try notebook.openNote(id: item.id))
+      let note = try notebook.openNote(id: item.id)
+      let ink = BoardView(board: try note.openInk(), isOverText: true)
+      ink.isDrawable = false
+      return .note(note, ink: ink)
     case .whiteboard:
       let boardView = BoardView(board: try notebook.openWhiteboard(id: item.id))
       boardView.onChange = { [weak self] in self?.refreshOpenedPreview() }
@@ -271,7 +274,7 @@ final class NotebookState {
 
   private func preview(_ page: OpenedPage) -> PagePreview {
     switch page {
-    case .note(let note): .line(note.firstLine())
+    case .note(let note, _): .line(note.firstLine())
     case .whiteboard(let boardView): .picture(boardView.picture(size: PagePreview.pictureSize))
     }
   }

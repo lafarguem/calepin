@@ -27,15 +27,15 @@ struct NotebookView: View {
       }
     }
     .ignoresSafeArea()
-    .frame(minWidth: 640, minHeight: 400)
+    .frame(minWidth: 896, minHeight: 400)
     .navigationTitle(state.selectedPage?.name ?? "Calepin")
   }
 
   @ViewBuilder
   private var openedPage: some View {
     switch state.openedPage {
-    case .note(let note):
-      NotePage(state: state, name: state.selectedPage?.name ?? "", note: note)
+    case .note(let note, let ink):
+      NotePage(state: state, name: state.selectedPage?.name ?? "", note: note, ink: ink)
         .overlay(alignment: .bottomTrailing) {
           PenBar(state: state)
             .padding(EdgeInsets(top: 0, leading: 0, bottom: 28, trailing: 20))
@@ -89,6 +89,7 @@ private struct ToolButtons: View {
     HStack(spacing: 4) {
       button("Pen", .pen, isActive: state.tool == .pen) { state.tool = .pen }
       button("Eraser", .eraser, isActive: state.tool == .eraser) { state.tool = .eraser }
+      button("Select", .select, isActive: state.tool == .select) { state.tool = .select }
       button("Undo", .undo, isActive: false, action: state.undo)
       button("Redo", .redo, isActive: false, action: state.redo)
     }

@@ -1,7 +1,6 @@
 package calepin.app
 
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.neverEqualPolicy
 import androidx.compose.runtime.setValue
@@ -10,10 +9,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import calepin.core.Board
+import calepin.core.FormerSketch
+import calepin.core.Note
 import calepin.core.Outline
 import calepin.core.Position
 import calepin.core.Sample
+import calepin.core.StrokePlacement
 import calepin.core.Tool
+import calepin.core.Viewport
 import calepin.core.viewportIdentity
 import calepin.core.viewportToBoard
 import calepin.core.viewportTransformed
@@ -22,23 +25,38 @@ import java.time.Duration
 class BoardState(
     private val board: Board,
     private val reportFailure: (() -> Unit) -> Unit,
-    private val sketchWidth: Dp? = null,
 ) {
     var tool by mutableStateOf(Tool.PEN)
+        private set
     var viewport by mutableStateOf(viewportIdentity())
         private set
     var livePath by mutableStateOf(Path(), neverEqualPolicy())
         private set
-    var sketchHeight by mutableStateOf(0.dp)
+    var placements by mutableStateOf(emptyList<StrokePlacement>())
         private set
-    val savedPaths = mutableStateMapOf<String, Path>()
+    var selectionLine by mutableStateOf(emptyList<Position>())
+        private set
+    var bottom by mutableStateOf(0.dp)
+        private set
+    private val savedPaths = mutableMapOf<String, Path>()
 
     init {
-        syncSavedPaths()
-        if (sketchWidth != null) {
-            viewport = board.sketchViewport(sketchWidth.value)
-            settleSketch()
-        }
+        refresh()
+        refreshBottom()
+    }
+
+    fun path(strokeId: String) = savedPaths.getOrPut(strokeId) {
+        Path().apply { add(board.strokeOutlinesFromItsStart(strokeId)) }
+    }
+
+    fun choose(chosen: Tool) {
+        tool = chosen
+        clearSelection()
+    }
+
+    fun clearSelection() {
+        board.clearSelection()
+        refresh()
     }
 
     fun picture(size: DpSize) = board.picture(size.width.value, size.height.value)
@@ -52,6 +70,7 @@ class BoardState(
     fun touchUp() {
         reportFailure(board::touchUp)
         clearLivePath()
+        refreshBottom()
     }
 
     fun touchCancel() {
@@ -59,30 +78,27 @@ class BoardState(
         clearLivePath()
     }
 
-    fun undo() {
-        reportFailure(board::undo)
-        syncSavedPaths()
-        growSketch()
-    }
+    fun undo() = change(board::undo)
 
-    fun redo() {
-        reportFailure(board::redo)
-        syncSavedPaths()
-        growSketch()
-    }
+    fun redo() = change(board::redo)
+
+    fun adopt(sketch: FormerSketch, note: Note, top: Dp) =
+        change { note.adoptSketch(board, sketch.id, top.value) }
+
+    fun moveInkBelow(y: Dp, by: Dp) = change { board.moveInkBelow(y.value, by.value) }
 
     fun moveViewport(before: Position, after: Position, zoom: Float) {
         viewport = viewportTransformed(viewport, before, after, zoom)
     }
 
-    fun settleSketch() {
-        sketchHeight = board.sketchHeight(viewport, 0f).dp
+    fun showAt(left: Dp, top: Dp) {
+        viewport = Viewport(1f, Position(left.value, top.value))
     }
 
-    private fun growSketch() {
-        if (sketchWidth != null) {
-            sketchHeight = board.sketchHeight(viewport, sketchHeight.value).dp
-        }
+    private fun change(change: () -> Unit) {
+        reportFailure(change)
+        refresh()
+        refreshBottom()
     }
 
     private fun sample(screen: Position, uptimeMillis: Long) =
@@ -90,21 +106,21 @@ class BoardState(
 
     private fun show(outlines: List<Outline>) {
         livePath = livePath.apply { add(outlines) }
-        syncSavedPaths()
-        growSketch()
+        refresh()
     }
 
     private fun clearLivePath() {
         livePath = Path()
-        syncSavedPaths()
+        refresh()
     }
 
-    private fun syncSavedPaths() {
-        val ids = board.strokeIds().toSet()
-        savedPaths.keys.retainAll(ids)
-        for (id in ids - savedPaths.keys) {
-            savedPaths[id] = Path().apply { add(board.strokeOutlines(id)) }
-        }
+    private fun refresh() {
+        placements = board.strokePlacements()
+        selectionLine = board.selectionLine()
+    }
+
+    private fun refreshBottom() {
+        bottom = board.bottom().dp
     }
 }
 

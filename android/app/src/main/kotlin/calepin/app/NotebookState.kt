@@ -5,7 +5,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import calepin.core.Destination
@@ -67,8 +66,7 @@ class NotebookState(val notebook: Notebook) {
         }
     }
 
-    fun openSketch(note: Note, sketch: String, width: Dp) =
-        BoardState(note.openSketch(sketch), ::reportFailure, width)
+    fun openInk(note: Note) = BoardState(note.openInk(), ::reportFailure)
 
     fun openLinkedPage(id: String) = reportFailure {
         refreshPreviewOnClose()

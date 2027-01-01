@@ -2,8 +2,11 @@ use loro::{LoroText, UpdateOptions};
 use parking_lot::Mutex;
 
 use crate::board::Board;
+use crate::geometry::Position;
 use crate::markdown::first_line_without_symbols;
+use crate::sketch::{FormerSketch, TextWithFormerSketches, is_sketch};
 use crate::storage::{Database, SavedDocument, StorageError};
+use crate::text_position::utf16_length;
 
 #[derive(uniffi::Object)]
 pub struct Note {
@@ -33,14 +36,52 @@ impl Note {
         first_line_without_symbols(&self.text())
     }
 
-    pub fn open_sketch(&self, sketch: &str) -> Result<Board, StorageError> {
-        Board::open(self.database.clone(), &format!("{}/{sketch}", self.id))
+    pub fn open_ink(&self) -> Result<Board, StorageError> {
+        self.open_board("ink")
+    }
+
+    pub fn text_with_empty_lines_for_sketches(
+        &self,
+        line_height: f32,
+    ) -> Result<TextWithFormerSketches, StorageError> {
+        let mut text = String::new();
+        let mut sketches = Vec::new();
+        for line in self.text().split_inclusive('\n') {
+            let Some(sketch) = line.chars().find(|character| is_sketch(*character)) else {
+                text.push_str(line);
+                continue;
+            };
+            let id = sketch.to_string();
+            let bottom = self.open_board(&id)?.bottom();
+            if bottom > 0.0 {
+                sketches.push(FormerSketch {
+                    id,
+                    start_utf16: utf16_length(&text),
+                });
+                let mut covered = 0.0;
+                while covered <= bottom {
+                    text.push('\n');
+                    covered += line_height;
+                }
+            }
+        }
+        Ok(TextWithFormerSketches { text, sketches })
+    }
+
+    pub fn adopt_sketch(&self, ink: &Board, sketch_id: &str, top: f32) -> Result<(), StorageError> {
+        ink.adopt_strokes(&self.open_board(sketch_id)?, Position { x: 0.0, y: top })
     }
 
     pub fn set_text(&self, new_text: &str) -> Result<(), StorageError> {
         let mut saved = self.saved.lock();
         text(&saved).update(new_text, UpdateOptions::default())?;
         saved.save()
+    }
+}
+
+impl Note {
+    fn open_board(&self, name: &str) -> Result<Board, StorageError> {
+        Board::open(self.database.clone(), &format!("{}/{name}", self.id))
     }
 }
 
