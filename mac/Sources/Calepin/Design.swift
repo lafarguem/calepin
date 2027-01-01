@@ -71,7 +71,24 @@ struct IconView: View {
   }
 }
 
+extension Animation {
+  @MainActor static var gentle: Animation? {
+    NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .smooth(duration: 0.25)
+  }
+}
+
+extension AnyTransition {
+  static let panel = scale(scale: 0.97).combined(with: .opacity)
+}
+
 extension View {
+  func highlighted(_ isHighlighted: Bool) -> some View {
+    background(
+      Color(nsColor: isHighlighted ? .selected : .clear), in: RoundedRectangle(cornerRadius: 7)
+    )
+    .animation(.gentle, value: isHighlighted)
+  }
+
   func floating(in shape: some Shape) -> some View {
     background {
       shape.fill(Color(nsColor: .page))

@@ -19,6 +19,8 @@ struct Sidebar: View {
             }
           }
         }
+        .animation(.gentle, value: state.rows + state.recentlyDeletedRows)
+        .animation(.gentle, value: state.showsRecentlyDeleted)
       }
       .onDrop(of: [.calepinItem], delegate: RowDrop(state: state, folderId: nil))
       .focusable()
@@ -70,7 +72,7 @@ struct Sidebar: View {
   }
 
   private func rows(_ rows: [Row]) -> some View {
-    ForEach(rows, id: \.self) { row in
+    ForEach(rows, id: \.item.id) { row in
       if row.item.isDeleted {
         self.row(row)
       } else {
@@ -93,9 +95,7 @@ struct Sidebar: View {
     let isHighlighted =
       row.item.id == state.selectedPage?.id || row.item.id == state.hoveredFolderId
     return label(row)
-      .background(
-        Color(nsColor: isHighlighted ? .selected : .clear), in: RoundedRectangle(cornerRadius: 7)
-      )
+      .highlighted(isHighlighted)
       .onTapGesture {
         state.activate(row.item)
         isListFocused = true

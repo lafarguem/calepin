@@ -12,18 +12,20 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import calepin.core.Item
 import calepin.core.ItemKind
 import calepin.core.Row
+import kotlinx.coroutines.launch
 
 sealed interface Question {
     data object Create : Question
@@ -139,13 +141,15 @@ private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): Li
 @Composable
 fun ActionSheet(close: () -> Unit, actions: () -> List<Action>) {
     val shown = remember { actions() }
+    val scope = rememberCoroutineScope()
+    val sheet = rememberBottomSheetState(
+        SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     ModalBottomSheet(
         onDismissRequest = close,
         modifier = Modifier.padding(top = UNTOUCHABLE_TOP),
-        sheetState = rememberBottomSheetState(
-            SheetValue.Hidden,
-            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-        ),
+        sheetState = sheet,
         containerColor = LocalColours.current.page,
         dragHandle = null,
     ) {
@@ -155,9 +159,12 @@ fun ActionSheet(close: () -> Unit, actions: () -> List<Action>) {
                     action.label,
                     Modifier
                         .fillMaxWidth()
-                        .clickable {
-                            close()
-                            action.run()
+                        .clickable(enabled = sheet.targetValue != SheetValue.Hidden) {
+                            scope.launch {
+                                sheet.hide()
+                                close()
+                                action.run()
+                            }
                         }
                         .padding(24.dp, 14.dp),
                     color = LocalColours.current.ink,

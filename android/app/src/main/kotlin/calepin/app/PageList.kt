@@ -1,7 +1,6 @@
 package calepin.app
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
@@ -31,14 +29,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import calepin.core.ControlIcon
 import calepin.core.Row
 
@@ -63,7 +57,11 @@ fun PageList(state: NotebookState) {
                 itemRows(state.rows, state, drag, ask)
                 if (state.recentlyDeletedRows.isNotEmpty()) {
                     if (showsRecentlyDeleted) itemRows(state.recentlyDeletedRows, state, drag, ask)
-                    item { RecentlyDeletedHeader { showsRecentlyDeleted = !showsRecentlyDeleted } }
+                    item(key = "recently deleted") {
+                        RecentlyDeletedHeader(Modifier.animateItem()) {
+                            showsRecentlyDeleted = !showsRecentlyDeleted
+                        }
+                    }
                 }
             }
         } else {
@@ -95,51 +93,14 @@ private fun LazyListScope.itemRows(
     drag: RowDrag,
     ask: (Question) -> Unit,
 ) {
-    items(rows, key = { it.item.id }) { row ->
-        val showActions = { ask(Question.Actions(row)) }
-        val isDragged = drag.draggedId == row.item.id
-        val isTarget = drag.destination?.folderId == row.item.id
-        val colours = LocalColours.current
-        val haptics = LocalHapticFeedback.current
-        val scale by animateFloatAsState(if (isDragged) 0.92f else 1f)
-        val background = when {
-            isDragged -> Modifier.floating(RoundedCornerShape(14.dp), colours)
-            isTarget -> Modifier.background(colours.selected)
-            else -> Modifier
-        }
-        ItemRow(
-            row.item.name,
-            state.previews[row.item.id],
-            activate = { state.activate(row.item) },
-            depth = row.depth.toInt(),
-            pageCount = row.pageCount,
-            isDragged = isDragged,
-            modifier = Modifier
-                .semantics { onLongClick("Actions") { showActions().let { true } } }
-                .draggableRow(
-                    row,
-                    drag,
-                    haptics,
-                    move = { state.move(row.item, it) },
-                    tap = { state.activate(row.item) },
-                    showActions,
-                )
-                .zIndex(if (isDragged) 1f else 0f)
-                .graphicsLayer {
-                    if (isDragged) translationY = drag.distancePx
-                    scaleX = scale
-                    scaleY = scale
-                }
-                .then(background),
-        )
-    }
+    items(rows, key = { it.item.id }) { row -> PageRow(row, state, drag, ask) }
 }
 
 @Composable
-private fun RecentlyDeletedHeader(onClick: () -> Unit) {
+private fun RecentlyDeletedHeader(modifier: Modifier, onClick: () -> Unit) {
     Text(
         "Recently deleted",
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(24.dp, 16.dp),
+        modifier.fillMaxWidth().clickable(onClick = onClick).padding(24.dp, 16.dp),
         color = LocalColours.current.faint,
         fontSize = 14.sp,
     )

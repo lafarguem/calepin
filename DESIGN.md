@@ -14,6 +14,14 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 4. Controls are few and faint. Nothing decorates.
 5. Light and dark follow the system. Black and white swap; nothing else changes.
 
+## Motion
+
+- Whatever appears, moves or goes does so in about a quarter of a second, without bouncing. Reduced motion in the system settings turns this off.
+- Android: opening a page slides it in slightly from the right while it fades in, and back does the reverse. A dropped row glides from under the finger to its place.
+- Mac: pages fade into each other. Dialogs and panels fade in and grow very slightly.
+- On both, rows glide to their new places when a folder opens or a page is added, moved or deleted.
+- Typing, search results and ink are always instant.
+
 ## Colours and type
 
 - The colour names in the mockup are the names to use in code. `core` holds the values once for both apps.
@@ -74,7 +82,7 @@ Both backgrounds have slightly rounded corners and must stay obvious in dark mod
 
 - A note shows its name, then its text. Ink can go anywhere on the page: over the text, in the margins, below the last line. It never changes the layout of the text.
 - A faint scribble at the bottom right switches the pen on and off. With the pen off, a finger or click only scrolls and types. With the pen on, one finger only draws; on Android two fingers scroll the note and a two-finger tap undoes.
-- While the pen is on, the scribble is page on ink and ends the bar of whiteboard tools. It widens into the bar and back in about a third of a second.
+- While the pen is on, the scribble is page on ink and ends the bar of whiteboard tools. It widens into the bar and back.
 - Ink belongs to the line it was drawn by, or to the last line when drawn below it, and stays beside that line when text is added above it or wraps differently. Ink drawn on a wider screen shrinks to fit.
 - On the Mac the text of a note has a fixed width.
 - The caret is as tall as the letters.

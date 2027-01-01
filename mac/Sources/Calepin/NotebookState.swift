@@ -48,7 +48,13 @@ enum Naming {
 final class NotebookState {
   var tool = Tool.pen
   var naming: Naming? {
-    didSet { typedName = if case .rename(let item) = naming { item.name } else { "" } }
+    didSet {
+      switch naming {
+      case .create: typedName = ""
+      case .rename(let item): typedName = item.name
+      case nil: break
+      }
+    }
   }
   var typedName = ""
   var askedDeletion: Row?
@@ -72,6 +78,10 @@ final class NotebookState {
         ink.window?.makeFirstResponder(isPenOn ? nil : ink.superview)
       }
     }
+  }
+
+  var isPanelShown: Bool {
+    naming != nil || askedDeletion != nil || isSyncShown || search != nil
   }
 
   let notebook: Notebook
@@ -243,6 +253,7 @@ final class NotebookState {
   }
 
   func save(_ naming: Naming, name: String) {
+    guard self.naming != nil else { return }
     self.naming = nil
     alertOnFailure {
       switch naming {

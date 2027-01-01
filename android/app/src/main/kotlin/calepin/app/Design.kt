@@ -4,6 +4,12 @@ import android.content.res.AssetManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -109,13 +115,30 @@ private fun typography(family: FontFamily) = with(Typography()) {
     )
 }
 
-fun Modifier.floating(shape: Shape, colours: Colours) =
+fun Modifier.floating(shape: Shape, colours: Colours, opacity: Float = 1f) =
     dropShadow(
         shape,
-        Shadow(16.dp, Color.Black.copy(alpha = 0.13f), offset = DpOffset(0.dp, 4.dp)),
+        Shadow(16.dp, Color.Black.copy(alpha = 0.13f * opacity), offset = DpOffset(0.dp, 4.dp)),
     )
-        .background(colours.page, shape)
-        .border(1.dp, colours.line, shape)
+        .background(colours.page.copy(alpha = opacity), shape)
+        .border(1.dp, colours.line.copy(alpha = opacity), shape)
+
+@Composable
+fun <Screen> SlidingScreens(
+    shown: Screen,
+    depth: (Screen) -> Int,
+    content: @Composable (Screen) -> Unit,
+) {
+    AnimatedContent(
+        shown,
+        transitionSpec = {
+            val side = if (depth(targetState) < depth(initialState)) -1 else 1
+            val enter = slideInHorizontally { side * it / 8 } + fadeIn()
+            val exit = slideOutHorizontally { -side * it / 8 } + fadeOut()
+            enter togetherWith exit using null
+        },
+    ) { screen -> content(screen) }
+}
 
 @Composable
 fun LineDrawing(

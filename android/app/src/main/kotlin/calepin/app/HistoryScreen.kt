@@ -28,12 +28,16 @@ import calepin.core.PageVersion
 
 @Composable
 fun HistoryScreen(history: PageHistory, state: NotebookState) {
-    val version = history.shownVersion
-    BackHandler { if (version == null) state.closeHistory() else history.shownVersion = null }
-    if (version == null) {
-        VersionList(history)
-        return
+    BackHandler {
+        if (history.shownVersion == null) state.closeHistory() else history.shownVersion = null
     }
+    SlidingScreens(history.shownVersion, depth = { if (it == null) 0 else 1 }) { version ->
+        if (version == null) VersionList(history) else PastPage(history, version, state)
+    }
+}
+
+@Composable
+private fun PastPage(history: PageHistory, version: PageVersion, state: NotebookState) {
     val past = remember(version) { state.pastPage(history.page, version) }
     Box(Modifier.fillMaxSize()) {
         when (past) {

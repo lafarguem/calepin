@@ -3,14 +3,12 @@ package calepin.app
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
@@ -18,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
@@ -47,8 +43,6 @@ import calepin.core.LineExtent
 import calepin.core.Note
 import calepin.core.TextLayout
 import calepin.core.lineRangesUtf16
-import calepin.core.linkDraft
-import calepin.core.linkToPageNamed
 import calepin.core.textEdit
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.filterNotNull
@@ -186,36 +180,6 @@ private fun TextLayoutResult.forInk(width: Dp, density: Density) = with(density)
         lines = lines,
         widthForInk = width.value,
         narrowestWidthForInk = width.value,
-    )
-}
-
-@Composable
-private fun LinkSuggestions(field: TextFieldState, state: NotebookState) {
-    val draft = remember(field) {
-        derivedStateOf {
-            val cursor = field.selection
-            if (cursor.collapsed) linkDraft(field.text.toString(), cursor.end.toUInt()) else null
-        }
-    }.value ?: return
-    val search = remember(field) { state.newSearch() } ?: return
-    FoundPages(
-        search,
-        draft.query,
-        Modifier
-            .padding(8.dp)
-            .floating(RoundedCornerShape(14.dp), LocalColours.current)
-            .clip(RoundedCornerShape(14.dp))
-            .heightIn(max = 210.dp),
-        PaddingValues(),
-        open = { page ->
-            field.edit {
-                val link = linkToPageNamed(page.name)
-                val start = draft.startUtf16.toInt()
-                replace(start, selection.end, link)
-                placeCursorBeforeCharAt(start + link.length)
-            }
-        },
-        nothingFound = {},
     )
 }
 

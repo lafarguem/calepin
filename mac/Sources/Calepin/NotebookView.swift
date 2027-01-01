@@ -8,21 +8,38 @@ struct NotebookView: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      if let history = state.history {
-        VersionList(state: state, history: history)
-        PastPage(state: state, history: history)
-          .id(history.openedPage.id)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(Color(nsColor: .page))
-      } else {
-        Sidebar(state: state)
-        openedPage
-          .id(state.openedPage?.id)
-          .frame(maxWidth: .infinity, maxHeight: .infinity)
-          .background(Color(nsColor: .page))
+      ZStack {
+        if let history = state.history {
+          VersionList(state: state, history: history)
+        } else {
+          Sidebar(state: state)
+        }
       }
+      .animation(.gentle, value: state.history == nil)
+      ZStack {
+        if let history = state.history {
+          PastPage(state: state, history: history)
+            .id(history.openedPage.id)
+        } else {
+          openedPage
+            .id(state.openedPage?.id)
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity)
+      .background(Color(nsColor: .page))
+      .animation(.gentle, value: (state.history?.openedPage ?? state.openedPage)?.id)
     }
     .overlay {
+      ZStack { panel }
+        .animation(.gentle, value: state.isPanelShown)
+    }
+    .ignoresSafeArea()
+    .frame(minWidth: Sidebar.width + Self.narrowestPageWidth, minHeight: 400)
+    .navigationTitle(state.selectedPage?.name ?? "Calepin")
+  }
+
+  private var panel: some View {
+    Group {
       if let naming = state.naming {
         NameDialog(state: state, naming: naming)
       } else if let row = state.askedDeletion, let question = row.deletionQuestion {
@@ -38,9 +55,7 @@ struct NotebookView: View {
         }
       }
     }
-    .ignoresSafeArea()
-    .frame(minWidth: Sidebar.width + Self.narrowestPageWidth, minHeight: 400)
-    .navigationTitle(state.selectedPage?.name ?? "Calepin")
+    .transition(.panel)
   }
 
   @ViewBuilder
@@ -90,7 +105,7 @@ private struct PenBar: View {
     .background {
       Color.clear.floating(in: Capsule()).opacity(state.isPenOn ? 1 : 0)
     }
-    .animation(.smooth(duration: 0.3), value: state.isPenOn)
+    .animation(.gentle, value: state.isPenOn)
   }
 }
 
@@ -105,7 +120,7 @@ private struct ToolButtons: View {
       button("Undo", .undo, isActive: false, action: state.undo)
       button("Redo", .redo, isActive: false, action: state.redo)
     }
-    .animation(.smooth(duration: 0.2), value: state.tool)
+    .animation(.gentle, value: state.tool)
   }
 
   private func button(

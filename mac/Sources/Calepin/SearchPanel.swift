@@ -111,9 +111,7 @@ struct FoundPages: View {
               choose(found.page)
             } label: {
               ItemLabel(name: found.page.name, preview: found.preview)
-                .background(
-                  Color(nsColor: index == search.selectedIndex ? .selected : .clear),
-                  in: RoundedRectangle(cornerRadius: 7))
+                .highlighted(index == search.selectedIndex)
             }
             .buttonStyle(.plain)
           }
