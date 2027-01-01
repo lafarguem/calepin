@@ -8,13 +8,21 @@ publish.workspace = true
 crate-type = ["lib", "cdylib", "staticlib"]
 
 [dependencies]
+chacha20poly1305 = "0.11"
+data-encoding = "2.12"
+getrandom = "0.4"
+hkdf = "0.13"
 loro = "1.21"
 parking_lot = "0.13"
+postcard = { version = "1", features = ["use-std"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.11"
 thiserror = "2"
 unicode-normalization = "0.1.26"
 uniffi.workspace = true
+ureq = "3.6"
 uuid = { version = "1", features = ["v7"] }
 
 [dev-dependencies]

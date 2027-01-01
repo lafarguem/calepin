@@ -40,6 +40,7 @@ struct State {
     selected_ids: BTreeSet<String>,
     text: Option<LaidOutText>,
     layout_after_gesture: Option<TextLayout>,
+    must_refresh_after_gesture: bool,
 }
 
 enum Gesture {
@@ -59,6 +60,7 @@ impl Board {
             selected_ids: BTreeSet::new(),
             text: None,
             layout_after_gesture: None,
+            must_refresh_after_gesture: false,
         };
         Ok(Self {
             state: Mutex::new(state),
@@ -100,8 +102,16 @@ impl Board {
         self.state.lock().touch_up()
     }
 
-    pub fn touch_cancel(&self) {
-        self.state.lock().touch_cancel();
+    pub fn touch_cancel(&self) -> Result<(), StorageError> {
+        let mut state = self.state.lock();
+        state.touch_cancel();
+        state.catch_up_after_gesture()
+    }
+
+    pub fn refresh(&self) -> Result<(), StorageError> {
+        let mut state = self.state.lock();
+        state.must_refresh_after_gesture = true;
+        state.catch_up_after_gesture()
     }
 
     pub fn undo(&self) -> Result<(), StorageError> {
@@ -251,7 +261,7 @@ impl State {
             Some(Gesture::Moving { .. }) | None => {}
         }
         self.storage.save()?;
-        self.finish_layout()
+        self.catch_up_after_gesture()
     }
 
     fn add(&mut self, mut stroke: Stroke) -> Result<(), StorageError> {
@@ -311,19 +321,25 @@ impl State {
 
     fn lay_out_text(&mut self, layout: TextLayout) -> Result<(), StorageError> {
         self.layout_after_gesture = Some(layout);
-        if self.gesture.is_none() {
-            self.finish_layout()?;
-        }
-        Ok(())
+        self.catch_up_after_gesture()
     }
 
-    fn finish_layout(&mut self) -> Result<(), StorageError> {
-        if let (Some(text), Some(layout)) = (&mut self.text, self.layout_after_gesture.take()) {
+    fn catch_up_after_gesture(&mut self) -> Result<(), StorageError> {
+        if self.gesture.is_some() {
+            return Ok(());
+        }
+        let layout = self.layout_after_gesture.take();
+        if !self.must_refresh_after_gesture && layout.is_none() {
+            return Ok(());
+        }
+        if mem::take(&mut self.must_refresh_after_gesture) {
+            self.storage.refresh()?;
+        }
+        if let (Some(text), Some(layout)) = (&mut self.text, layout) {
             text.lay_out(layout);
             self.anchor_loose_ink()?;
-            self.show_saved_strokes()?;
         }
-        Ok(())
+        self.show_saved_strokes()
     }
 
     fn anchor_loose_ink(&mut self) -> Result<(), StorageError> {
@@ -609,7 +625,7 @@ mod tests {
         for tool in [Tool::Select, Tool::Pen, Tool::Eraser] {
             whiteboard.board.touch_down(tool, sample(100.0, 50.0));
             whiteboard.board.touch_move(sample(100.0, 90.0));
-            whiteboard.board.touch_cancel();
+            whiteboard.board.touch_cancel().unwrap();
             assert_eq!(whiteboard.ids(), ids);
             assert_eq!(whiteboard.starts(), starts);
         }

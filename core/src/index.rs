@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::iter::successors;
 
 use loro::{LoroMap, LoroValue, ValueOrContainer};
@@ -57,11 +58,16 @@ impl Index {
             .into_iter()
             .map(|id| self.entry(id))
             .collect::<Result<Vec<_>, _>>()?;
+        place_looped_folders_at_top(&mut entries);
         entries.sort_unstable_by(|a, b| {
             let is_page = |entry: &Entry| entry.kind != ItemKind::Folder;
             is_page(a).cmp(&is_page(b)).then_with(|| b.id.cmp(&a.id))
         });
         Ok(Tree { entries })
+    }
+
+    pub fn refresh(&mut self) -> Result<(), StorageError> {
+        self.saved.refresh()
     }
 
     pub fn create(
@@ -140,6 +146,24 @@ fn remove(map: &LoroMap, id: &str) -> Result<(), StorageError> {
         map.delete(id)?;
     }
     Ok(())
+}
+
+fn place_looped_folders_at_top(entries: &mut [Entry]) {
+    let folders: BTreeMap<String, Option<String>> = entries
+        .iter()
+        .map(|entry| (entry.id.clone(), entry.folder_id.clone()))
+        .collect();
+    let outer = |id: &String| folders.get(id).cloned().flatten();
+    for entry in entries {
+        let enclosing: Vec<String> =
+            successors(outer(&entry.id), |id| outer(id).filter(|_| *id != entry.id))
+                .take(folders.len())
+                .collect();
+        let is_looped = enclosing.last() == Some(&entry.id);
+        if is_looped && enclosing.iter().min() == Some(&entry.id) {
+            entry.folder_id = None;
+        }
+    }
 }
 
 pub struct Tree {

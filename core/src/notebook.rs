@@ -11,11 +11,14 @@ use crate::markdown::{LinkedPage, MarkdownSpan, markdown_spans};
 use crate::note::Note;
 use crate::search::Search;
 use crate::storage::{Database, StorageError, delete_documents, open_database};
+use crate::sync::{self, CloudflareServer, Server, SyncError};
+use crate::sync_key::SyncKey;
 
 #[derive(uniffi::Object)]
 pub struct Notebook {
     database: Database,
     index: Mutex<Index>,
+    sync: Mutex<()>,
 }
 
 #[uniffi::export]
@@ -25,6 +28,7 @@ impl Notebook {
         let database = open_database(Path::new(folder))?;
         let notebook = Self {
             index: Mutex::new(Index::open(database.clone())?),
+            sync: Mutex::new(()),
             database,
         };
         notebook.adopt_whiteboard_from_version_0_1()?;
@@ -173,7 +177,58 @@ impl Notebook {
     }
 }
 
+#[uniffi::export]
 impl Notebook {
+    pub fn recovery_key(&self) -> Result<Option<String>, SyncError> {
+        sync::saved_key(&self.database)?
+            .map(|key| key.recovery_key())
+            .transpose()
+    }
+
+    pub fn start_sync(&self) -> Result<(), SyncError> {
+        self.start_sync_through(&CloudflareServer, &SyncKey::random()?)
+    }
+
+    pub fn join_sync(&self, recovery_key: &str) -> Result<(), SyncError> {
+        let key = SyncKey::from_recovery_key(recovery_key)?;
+        self.start_sync_through(&CloudflareServer, &key)
+    }
+
+    pub fn sync(&self) -> Result<Vec<String>, SyncError> {
+        self.sync_through(&CloudflareServer)
+    }
+}
+
+impl Notebook {
+    fn start_sync_through(&self, server: &impl Server, key: &SyncKey) -> Result<(), SyncError> {
+        let _running = self.sync.lock();
+        sync::start(&self.database, server, key)
+    }
+
+    fn sync_through(&self, server: &impl Server) -> Result<Vec<String>, SyncError> {
+        let _running = self.sync.lock();
+        let changed_page_ids = sync::exchange_all(&self.database, server)?;
+        if !changed_page_ids.is_empty() {
+            self.adopt_received_changes()?;
+        }
+        Ok(changed_page_ids.into_iter().collect())
+    }
+
+    fn adopt_received_changes(&self) -> Result<(), StorageError> {
+        let mut index = self.index.lock();
+        let before = index.tree()?;
+        index.refresh()?;
+        let tree = index.tree()?;
+        drop(index);
+        let forgotten: Vec<String> = before
+            .entries()
+            .filter(|entry| tree.entry(&entry.id).is_none())
+            .map(|entry| entry.id.clone())
+            .collect();
+        delete_documents(&self.database, &forgotten)?;
+        self.number_repeated_names(&tree, tree.live_pages().rev())
+    }
+
     fn number_repeated_names<'a>(
         &self,
         tree: &Tree,
@@ -508,6 +563,175 @@ mod tests {
         assert_eq!(linked_id(&notebook, "Plan 3 2"), Some(first.id));
     }
 
+    #[derive(Default)]
+    struct FakeServer {
+        owner: Mutex<Option<String>>,
+        batches: Mutex<Vec<String>>,
+    }
+
+    impl Server for FakeServer {
+        fn exchange(&self, token: &str, after: i64, encrypted: &str) -> Result<String, SyncError> {
+            if self.owner.lock().get_or_insert_with(|| token.to_owned()) != token {
+                return Err(SyncError::OtherNotebook);
+            }
+            assert!(encrypted.len() < 1_500_000);
+            let mut batches = self.batches.lock();
+            if !encrypted.is_empty() {
+                batches.push(encrypted.to_owned());
+            }
+            let numbered = (1..)
+                .zip(batches.iter())
+                .filter(|(number, _)| *number > after);
+            let lines = numbered
+                .take(4)
+                .map(|(number, batch)| format!("{number} {batch}"));
+            Ok(lines.collect::<Vec<_>>().join("\n"))
+        }
+    }
+
+    struct Devices {
+        _folders: [TempDir; 2],
+        server: FakeServer,
+        mac: Notebook,
+        phone: Notebook,
+    }
+
+    impl Devices {
+        fn new() -> Self {
+            let folders = [tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap()];
+            let [mac, phone] = [open(&folders[0]), open(&folders[1])];
+            Self {
+                _folders: folders,
+                server: FakeServer::default(),
+                mac,
+                phone,
+            }
+        }
+
+        fn link(&self) {
+            self.mac
+                .start_sync_through(&self.server, &SyncKey::random().unwrap())
+                .unwrap();
+            let typed = self.mac.recovery_key().unwrap().unwrap().to_lowercase();
+            let key = SyncKey::from_recovery_key(&typed.replace('-', " ")).unwrap();
+            self.phone.start_sync_through(&self.server, &key).unwrap();
+            self.sync();
+        }
+
+        fn sync(&self) {
+            let is_settled = (0..4).any(|_| {
+                let mac = self.mac.sync_through(&self.server).unwrap();
+                let phone = self.phone.sync_through(&self.server).unwrap();
+                mac.is_empty() && phone.is_empty()
+            });
+            assert!(is_settled);
+        }
+    }
+
+    fn names(notebook: &Notebook) -> Vec<String> {
+        let lists = notebook.row_lists(&[], ListDirection::TopDown).unwrap();
+        lists.main.into_iter().map(|row| row.item.name).collect()
+    }
+
+    #[test]
+    fn notes_made_apart_meet_and_edits_to_the_same_note_merge() {
+        let devices = Devices::new();
+        let (mac, phone) = (&devices.mac, &devices.phone);
+        let page = create(mac, ItemKind::Note, "Shelves", None);
+        let on_mac = mac.open_note(&page.id).unwrap();
+        on_mac.set_text("oak\nand glue").unwrap();
+        create(phone, ItemKind::Note, "Shelves", None);
+        devices.link();
+        assert_eq!(names(mac), names(phone));
+        assert_eq!(names(mac).len(), 2);
+        assert!(names(mac).contains(&"Shelves 2".to_owned()));
+
+        let on_phone = phone.open_note(&page.id).unwrap();
+        let ink = on_mac.open_ink().unwrap();
+        on_mac.set_text("dark oak\nand glue").unwrap();
+        on_phone.set_text("oak\nand strong glue").unwrap();
+        draw(&on_phone.open_ink().unwrap(), (5.0, 5.0), (9.0, 9.0));
+        devices.sync();
+        assert_eq!(on_mac.refresh().unwrap(), "dark oak\nand strong glue");
+        assert_eq!(on_phone.refresh().unwrap(), "dark oak\nand strong glue");
+        ink.refresh().unwrap();
+        assert_eq!(starts(&ink), [(5.0, 5.0)]);
+    }
+
+    #[test]
+    fn a_page_deleted_forever_disappears_from_the_other_device() {
+        let devices = Devices::new();
+        let page = create(&devices.mac, ItemKind::Note, "Shelves", None);
+        let note = devices.mac.open_note(&page.id).unwrap();
+        note.set_text("oak").unwrap();
+        devices.link();
+        devices.mac.delete_forever(&page.id).unwrap();
+        devices.sync();
+        assert_eq!(names(&devices.phone), Vec::<String>::new());
+        assert_eq!(devices.phone.open_note(&page.id).unwrap().text(), "");
+    }
+
+    #[test]
+    fn folders_moved_into_each_other_apart_stay_reachable() {
+        let devices = Devices::new();
+        let (mac, phone) = (&devices.mac, &devices.phone);
+        let house = create(mac, ItemKind::Folder, "House", None);
+        let garden = create(mac, ItemKind::Folder, "Garden", None);
+        devices.link();
+        mac.index.lock().place(&house.id, Some(garden.id)).unwrap();
+        let garden = phone.index.lock().tree().unwrap();
+        let garden = garden
+            .entries()
+            .find(|entry| entry.name == "Garden")
+            .unwrap();
+        phone
+            .index
+            .lock()
+            .place(&garden.id, Some(house.id))
+            .unwrap();
+        devices.sync();
+        assert_eq!(names(mac).len(), 1);
+        assert_eq!(names(mac), names(phone));
+    }
+
+    #[test]
+    fn the_server_sees_no_text_and_refuses_other_keys() {
+        let devices = Devices::new();
+        create(&devices.mac, ItemKind::Note, "Secret shelves", None);
+        devices.link();
+        let batches = devices.server.batches.lock().clone();
+        for batch in batches {
+            let sent = data_encoding::BASE64.decode(batch.as_bytes()).unwrap();
+            let secret = b"Secret shelves";
+            assert!(!sent.windows(secret.len()).any(|bytes| bytes == secret));
+        }
+        let stranger = devices
+            .phone
+            .start_sync_through(&devices.server, &SyncKey::random().unwrap());
+        assert!(matches!(stranger, Err(SyncError::OtherNotebook)));
+        assert!(SyncKey::from_recovery_key("not a key").is_err());
+    }
+
+    #[test]
+    fn a_very_long_note_is_sent_in_pieces() {
+        let devices = Devices::new();
+        let page = create(&devices.mac, ItemKind::Note, "Shelves", None);
+        let noise: String = (0..3_000_000u64)
+            .map(|index| char::from(b'a' + u8::try_from(index * index * 7 / 11 % 26).unwrap()))
+            .collect();
+        devices
+            .mac
+            .open_note(&page.id)
+            .unwrap()
+            .set_text(&noise)
+            .unwrap();
+        devices.link();
+        assert!(devices.server.batches.lock().len() > 1);
+        let received = devices.phone.open_note(&page.id).unwrap().text();
+        assert_eq!(received.len(), noise.len());
+        assert_eq!(received.find(&noise), Some(0));
+    }
+
     fn with_note() -> (TempDir, Notebook, Item, Note) {
         let (folder, notebook, _house) = with_house();
         let page = create(&notebook, ItemKind::Note, "Shelves", None);
@@ -573,6 +797,7 @@ mod tests {
         ink.lay_out_text(TextLayout {
             lines,
             width_for_ink,
+            narrowest_width_for_ink: width_for_ink.min(600.0),
         })
         .unwrap();
     }
@@ -652,6 +877,20 @@ mod tests {
         let reopened = note.open_ink().unwrap();
         lay_out(&reopened, &note, 20, 300.0);
         assert_eq!(starts(&reopened), starts(&narrow));
+    }
+
+    #[test]
+    fn ink_drawn_past_the_text_of_a_wide_window_still_fits_a_phone() {
+        let (_folder, _notebook, _page, note) = with_note();
+        note.set_text("one").unwrap();
+        let wide = note.open_ink().unwrap();
+        lay_out(&wide, &note, 100, 900.0);
+        draw(&wide, (850.0, 10.0), (850.0, 20.0));
+        lay_out(&wide, &note, 100, 900.0);
+        assert_eq!(starts(&wide), [(850.0, 10.0)]);
+        let phone = note.open_ink().unwrap();
+        lay_out(&phone, &note, 100, 300.0);
+        assert!(starts(&phone).iter().all(|(x, _)| *x < 300.0));
     }
 
     #[test]

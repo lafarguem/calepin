@@ -24,6 +24,10 @@ impl StrokeStorage {
         })
     }
 
+    pub fn refresh(&mut self) -> Result<(), StorageError> {
+        self.saved.refresh()
+    }
+
     pub fn strokes(&self) -> Result<Strokes, StorageError> {
         let mut strokes = Ok(Strokes::new());
         self.stroke_map().for_each(|id, value| {

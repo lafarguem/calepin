@@ -32,6 +32,12 @@ impl Note {
         text(&self.saved.lock().document).to_string()
     }
 
+    pub fn refresh(&self) -> Result<String, StorageError> {
+        let mut saved = self.saved.lock();
+        saved.refresh()?;
+        Ok(text(&saved.document).to_string())
+    }
+
     pub fn first_line(&self) -> String {
         first_line_without_symbols(&self.text())
     }

@@ -30,6 +30,7 @@ final class BoardView: NSView {
   private var livePath = CGMutablePath()
   private var savedStrokes: [String: CAShapeLayer] = [:]
   private var viewport = viewportIdentity()
+  private var widthForInk: Float = 0
 
   override var isFlipped: Bool { true }
 
@@ -98,7 +99,18 @@ final class BoardView: NSView {
   }
 
   func layOut(_ text: TextLayout) {
+    if text.widthForInk != widthForInk {
+      widthForInk = text.widthForInk
+      for stroke in savedStrokes.values {
+        stroke.removeFromSuperlayer()
+      }
+      savedStrokes.removeAll()
+    }
     change { try board.layOutText(layout: text) }
+  }
+
+  func showReceivedChanges() {
+    change(board.refresh)
   }
 
   private func clearSelection() {

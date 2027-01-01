@@ -53,6 +53,10 @@ final class NotebookState {
   private(set) var previews: [String: PagePreview] = [:]
   private(set) var openedPage: OpenedPage?
   var search: SearchState?
+  var isSyncShown = false
+  private(set) var recoveryKey: String?
+  private(set) var isStartingSync = false
+  @ObservationIgnored var showReceivedNote: () -> Void = {}
   var isPenOn = false {
     didSet {
       if case .note(_, let ink) = openedPage {
@@ -69,6 +73,67 @@ final class NotebookState {
   init(folder: URL) throws {
     notebook = try Notebook.open(folder: folder.path)
     try refreshRows()
+    recoveryKey = try notebook.recoveryKey()
+    keepSyncing()
+  }
+
+  func startSync(typedKey: String) {
+    isStartingSync = true
+    Task {
+      do {
+        try await inBackground { notebook in
+          if typedKey.isEmpty {
+            try notebook.startSync()
+          } else {
+            try notebook.joinSync(recoveryKey: typedKey)
+          }
+        }
+        recoveryKey = try notebook.recoveryKey()
+        keepSyncing()
+      } catch {
+        NSAlert(error: error).runModal()
+      }
+      isStartingSync = false
+    }
+  }
+
+  private func keepSyncing() {
+    guard recoveryKey != nil else { return }
+    Task {
+      while true {
+        do {
+          let changedPageIds = try await inBackground { try $0.sync() }
+          if !changedPageIds.isEmpty {
+            try showReceivedChanges(changedPageIds)
+          }
+        } catch SyncError.Connection {
+        } catch {
+          NSAlert(error: error).runModal()
+          return
+        }
+        try await Task.sleep(for: .seconds(3))
+      }
+    }
+  }
+
+  private func inBackground<Value: Sendable>(
+    _ work: @escaping @Sendable (Notebook) throws -> Value
+  ) async throws -> Value {
+    let notebook = notebook
+    return try await Task.detached { try work(notebook) }.value
+  }
+
+  private func showReceivedChanges(_ changedPageIds: [String]) throws {
+    for id in changedPageIds {
+      previews[id] = nil
+    }
+    try refreshRows()
+    switch openedPage {
+    case _ where selectedPage == nil: try select(nil)
+    case .note: showReceivedNote()
+    case .whiteboard(let boardView): boardView.showReceivedChanges()
+    case nil: break
+    }
   }
 
   func startSearch() {

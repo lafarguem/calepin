@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS owner (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    token_sha256 TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS batches (
+    sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+    encrypted TEXT NOT NULL
+);
