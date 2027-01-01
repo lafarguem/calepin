@@ -7,12 +7,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import calepin.core.Board
 import calepin.core.Destination
 import calepin.core.Item
 import calepin.core.ItemKind
 import calepin.core.ListDirection
 import calepin.core.Note
 import calepin.core.Notebook
+import calepin.core.PageVersion
 import calepin.core.Polyline
 import calepin.core.Row
 import calepin.core.StorageException
@@ -41,6 +43,10 @@ sealed interface OpenedPage {
     class OfWhiteboard(override val id: String, val board: BoardState) : OpenedPage
 }
 
+class PageHistory(val page: Item, val versions: List<PageVersion>) {
+    var shownVersion by mutableStateOf<PageVersion?>(null)
+}
+
 class NotebookState(val notebook: Notebook) {
     var rows by mutableStateOf(emptyList<Row>())
         private set
@@ -49,6 +55,8 @@ class NotebookState(val notebook: Notebook) {
     var openedPage by mutableStateOf<OpenedPage?>(null)
         private set
     var failure by mutableStateOf<Exception?>(null)
+        private set
+    var history by mutableStateOf<PageHistory?>(null)
         private set
     var recoveryKey by mutableStateOf<String?>(null)
         private set
@@ -70,6 +78,32 @@ class NotebookState(val notebook: Notebook) {
 
     fun syncInBackground() {
         scope.launch { sync() }
+    }
+
+    fun showHistory(page: Item) = reportFailure {
+        history = PageHistory(page, notebook.versionsNewestFirst(page.id))
+    }
+
+    fun closeHistory() {
+        history = null
+    }
+
+    fun pastPage(page: Item, version: PageVersion): OpenedPage? {
+        var past: OpenedPage? = null
+        reportFailure {
+            past = when (page.kind) {
+                ItemKind.FOLDER -> null
+                ItemKind.NOTE -> opened(page, notebook.openPastNote(page.id, version))
+                ItemKind.WHITEBOARD -> opened(page, notebook.openPastWhiteboard(page.id, version))
+            }
+        }
+        return past
+    }
+
+    fun restore(page: Item, version: PageVersion) = reportFailure {
+        notebook.restoreVersion(page.id, version)
+        history = null
+        open(page)
     }
 
     private fun linkInBackground(link: () -> Unit) {
@@ -204,13 +238,14 @@ class NotebookState(val notebook: Notebook) {
 
     private fun opened(item: Item): OpenedPage? = when (item.kind) {
         ItemKind.FOLDER -> null
-        ItemKind.NOTE -> OpenedPage.OfNote(item.id, item.name, notebook.openNote(item.id))
-        ItemKind.WHITEBOARD ->
-            OpenedPage.OfWhiteboard(
-                item.id,
-                BoardState(notebook.openWhiteboard(item.id), ::reportFailure),
-            )
+        ItemKind.NOTE -> opened(item, notebook.openNote(item.id))
+        ItemKind.WHITEBOARD -> opened(item, notebook.openWhiteboard(item.id))
     }
+
+    private fun opened(item: Item, note: Note) = OpenedPage.OfNote(item.id, item.name, note)
+
+    private fun opened(item: Item, board: Board) =
+        OpenedPage.OfWhiteboard(item.id, BoardState(board, ::reportFailure))
 
     private fun preview(page: OpenedPage): PagePreview = when (page) {
         is OpenedPage.OfNote -> PagePreview.Line(page.note.firstLine())

@@ -15,6 +15,13 @@ enum OpenedPage {
   }
 }
 
+struct ShownHistory {
+  let page: Item
+  let versions: [PageVersion]
+  var version: PageVersion
+  var openedPage: OpenedPage
+}
+
 enum PagePreview {
   static let pictureSize = CGSize(width: 38, height: 24)
 
@@ -54,6 +61,7 @@ final class NotebookState {
   private(set) var openedPage: OpenedPage?
   var search: SearchState?
   var isSyncShown = false
+  private(set) var history: ShownHistory?
   private(set) var recoveryKey: String?
   private(set) var isStartingSync = false
   @ObservationIgnored var showReceivedNote: () -> Void = {}
@@ -134,6 +142,58 @@ final class NotebookState {
     case .whiteboard(let boardView): boardView.showReceivedChanges()
     case nil: break
     }
+  }
+
+  func showHistory(of page: Item) {
+    alertOnFailure {
+      let versions = try notebook.versionsNewestFirst(id: page.id)
+      if let newest = versions.first, let opened = try open(page, at: newest) {
+        try select(nil)
+        history = ShownHistory(
+          page: page, versions: versions, version: newest, openedPage: opened)
+      }
+    }
+  }
+
+  func showVersion(_ version: PageVersion) {
+    alertOnFailure {
+      if let history, let opened = try open(history.page, at: version) {
+        self.history?.version = version
+        self.history?.openedPage = opened
+      }
+    }
+  }
+
+  func restoreShownVersion() {
+    alertOnFailure {
+      if let history {
+        try notebook.restoreVersion(id: history.page.id, version: history.version)
+        try select(history.page)
+      }
+    }
+  }
+
+  func closeHistory() {
+    alertOnFailure { try select(history?.page) }
+  }
+
+  private func open(_ page: Item, at version: PageVersion) throws -> OpenedPage? {
+    switch page.kind {
+    case .folder: nil
+    case .note: try opened(notebook.openPastNote(id: page.id, version: version))
+    case .whiteboard:
+      .whiteboard(
+        readOnly(BoardView(board: try notebook.openPastWhiteboard(id: page.id, version: version))))
+    }
+  }
+
+  private func opened(_ note: Note) throws -> OpenedPage {
+    .note(note, ink: readOnly(BoardView(board: try note.openInk(), isOverText: true)))
+  }
+
+  private func readOnly(_ boardView: BoardView) -> BoardView {
+    boardView.isDrawable = false
+    return boardView
   }
 
   func startSearch() {
@@ -304,6 +364,7 @@ final class NotebookState {
 
   private func select(_ page: Item?) throws {
     isPenOn = false
+    history = nil
     selectedPage = page
     openedPage = nil
     openedPage = try page.flatMap(open)
@@ -326,10 +387,7 @@ final class NotebookState {
     case .folder:
       return nil
     case .note:
-      let note = try notebook.openNote(id: item.id)
-      let ink = BoardView(board: try note.openInk(), isOverText: true)
-      ink.isDrawable = false
-      return .note(note, ink: ink)
+      return try opened(notebook.openNote(id: item.id))
     case .whiteboard:
       let boardView = BoardView(board: try notebook.openWhiteboard(id: item.id))
       boardView.onChange = { [weak self] in self?.refreshOpenedPreview() }

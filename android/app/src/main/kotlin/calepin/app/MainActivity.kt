@@ -37,10 +37,15 @@ class MainActivity : ComponentActivity() {
 private fun NotebookScreen(state: NotebookState) {
     KeepSyncing(state)
     BackHandler(enabled = state.openedPage != null, onBack = state::close)
-    when (val page = state.openedPage) {
-        is OpenedPage.OfNote -> NoteScreen(page.name, page.note, state)
-        is OpenedPage.OfWhiteboard -> BoardScreen(page.board)
-        null -> PageList(state)
+    val history = state.history
+    if (history != null) {
+        HistoryScreen(history, state)
+    } else {
+        when (val page = state.openedPage) {
+            is OpenedPage.OfNote -> NoteScreen(page.name, page.note, state)
+            is OpenedPage.OfWhiteboard -> BoardScreen(page.board)
+            null -> PageList(state)
+        }
     }
     state.failure?.let { failure ->
         AlertDialog(

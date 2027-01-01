@@ -7,6 +7,7 @@ use parking_lot::Mutex;
 use rusqlite::{Connection, params};
 
 const FILE_NAME: &str = "calepin.sqlite";
+const SECONDS_PER_DATED_CHANGE: i64 = 60;
 const MAX_CHANGES_PER_DOCUMENT: usize = 1000;
 pub const MAX_CHANGE_BYTES: usize = 262_144;
 
@@ -38,6 +39,14 @@ pub fn open_database(folder: &Path) -> Result<Database, StorageError> {
     let connection = Connection::open(folder.join(FILE_NAME))?;
     connection.pragma_update(None, "journal_mode", "WAL")?;
     connection.pragma_update(None, "synchronous", "NORMAL")?;
+    with_tables(connection)
+}
+
+pub fn open_temporary_database() -> Result<Database, StorageError> {
+    with_tables(Connection::open_in_memory()?)
+}
+
+fn with_tables(connection: Connection) -> Result<Database, StorageError> {
     connection.execute_batch(
         "CREATE TABLE IF NOT EXISTS changes (
             sequence INTEGER PRIMARY KEY,
@@ -61,6 +70,28 @@ pub fn open_database(folder: &Path) -> Result<Database, StorageError> {
         "CREATE INDEX IF NOT EXISTS unsent_changes ON changes (sequence) WHERE is_uploaded = 0;",
     )?;
     Ok(Arc::new(Mutex::new(connection)))
+}
+
+pub fn documents_of_page(database: &Database, page_id: &str) -> Result<Vec<String>, StorageError> {
+    let ids = database
+        .lock()
+        .prepare(
+            "SELECT DISTINCT document FROM changes
+             WHERE document = ?1 OR (document >= ?1 || '/' AND document < ?1 || '0')
+             ORDER BY document",
+        )?
+        .query_map([page_id], |row| row.get(0))?
+        .collect::<Result<_, _>>()?;
+    Ok(ids)
+}
+
+pub fn save_new_document(
+    database: &Database,
+    id: &str,
+    document: &LoroDoc,
+) -> Result<(), StorageError> {
+    let changes = changes_since(document, &VersionVector::default())?;
+    insert_changes(&database.lock(), id, &changes, false)
 }
 
 pub fn delete_documents(database: &Database, ids: &[String]) -> Result<(), StorageError> {
@@ -93,8 +124,8 @@ pub fn split_large_changes(database: &Database) -> Result<(), StorageError> {
 
 pub struct SavedDocument {
     pub document: LoroDoc,
+    pub id: String,
     database: Database,
-    id: String,
     saved_version: VersionVector,
 }
 
@@ -141,6 +172,8 @@ fn load(
 ) -> Result<LoroDoc, StorageError> {
     let changes = saved_changes(database, id)?;
     let document = LoroDoc::new();
+    document.set_record_timestamp(true);
+    document.set_change_merge_interval(SECONDS_PER_DATED_CHANGE);
     let is_complete = document.import_batch(&changes)?.pending.is_none();
     if is_complete && must_merge(changes.len()) {
         let merged = changes_since(&document, &VersionVector::default())?;

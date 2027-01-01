@@ -31,15 +31,22 @@ import calepin.core.ControlIcon
 import calepin.core.Tool
 
 @Composable
-fun BoardScreen(state: BoardState) {
+fun BoardScreen(state: BoardState, isReadOnly: Boolean = false) {
     Box {
         BoardCanvas(
             state,
             Modifier
                 .fillMaxSize()
                 .background(LocalColours.current.page)
-                .pointerInput(state) { detectBoardGestures(state, state::moveViewport) },
+                .pointerInput(state) {
+                    if (isReadOnly) {
+                        detectNavigation(state::moveViewport)
+                    } else {
+                        detectBoardGestures(state, state::moveViewport)
+                    }
+                },
         )
+        if (isReadOnly) return@Box
         Row(
             Modifier
                 .align(Alignment.BottomCenter)

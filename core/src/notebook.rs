@@ -4,6 +4,7 @@ use parking_lot::Mutex;
 use rusqlite::params;
 
 use crate::board::Board;
+use crate::history::{PageHistory, PageVersion};
 use crate::index::{Entry, Index, ItemKind, Tree};
 use crate::item_list::{Destination, Item, ListDirection, RowBuilder, RowLists, destinations};
 use crate::links::with_renamed_links;
@@ -168,6 +169,28 @@ impl Notebook {
         Ok(Search::new(pages))
     }
 
+    pub fn versions_newest_first(&self, id: &str) -> Result<Vec<PageVersion>, StorageError> {
+        PageHistory::open(&self.database, id)?.versions_newest_first()
+    }
+
+    pub fn open_past_note(&self, id: &str, version: &PageVersion) -> Result<Note, StorageError> {
+        let history = PageHistory::open(&self.database, id)?;
+        Note::open(history.temporary_copy(version)?, id)
+    }
+
+    pub fn open_past_whiteboard(
+        &self,
+        id: &str,
+        version: &PageVersion,
+    ) -> Result<Board, StorageError> {
+        let history = PageHistory::open(&self.database, id)?;
+        Board::open(history.temporary_copy(version)?, id)
+    }
+
+    pub fn restore_version(&self, id: &str, version: &PageVersion) -> Result<(), StorageError> {
+        PageHistory::open(&self.database, id)?.restore(version)
+    }
+
     pub fn open_note(&self, id: &str) -> Result<Note, StorageError> {
         Note::open(self.database.clone(), id)
     }
@@ -272,6 +295,7 @@ mod tests {
     use super::*;
     use crate::item_list::Row;
     use crate::markdown::MarkdownStyle;
+    use crate::storage::SavedDocument;
     use crate::{LineExtent, Position, Sample, TextLayout, Tool};
 
     fn open(folder: &TempDir) -> Notebook {
@@ -891,6 +915,84 @@ mod tests {
         let phone = note.open_ink().unwrap();
         lay_out(&phone, &note, 100, 300.0);
         assert!(starts(&phone).iter().all(|(x, _)| *x < 300.0));
+    }
+
+    fn write_at(notebook: &Notebook, id: &str, minutes: i64, new_text: &str) {
+        let mut saved = SavedDocument::open(notebook.database.clone(), id).unwrap();
+        let text = crate::note::text(&saved.document);
+        text.update(new_text, loro::UpdateOptions::default())
+            .unwrap();
+        saved.document.set_next_commit_timestamp(minutes * 60);
+        saved.save().unwrap();
+    }
+
+    fn erase_all_ink_at(notebook: &Notebook, id: &str, minutes: i64) {
+        let ink_id = format!("{id}/ink");
+        let mut saved = SavedDocument::open(notebook.database.clone(), &ink_id).unwrap();
+        saved.document.get_map("strokes").clear().unwrap();
+        saved.document.set_next_commit_timestamp(minutes * 60);
+        saved.save().unwrap();
+    }
+
+    fn texts_newest_first(notebook: &Notebook, id: &str) -> Vec<String> {
+        let versions = notebook.versions_newest_first(id).unwrap().into_iter();
+        versions
+            .map(|version| notebook.open_past_note(id, &version).unwrap().text())
+            .collect()
+    }
+
+    #[test]
+    fn past_versions_of_a_note_can_be_read_and_restored_with_their_ink() {
+        let (_folder, notebook, page, note) = with_note();
+        write_at(&notebook, &page.id, 0, "undated");
+        write_at(&notebook, &page.id, 100, "oak\npine");
+        write_at(&notebook, &page.id, 104, "oak\npine\nash");
+        note.refresh().unwrap();
+        let ink = note.open_ink().unwrap();
+        lay_out(&ink, &note, 100, 600.0);
+        let beside_each_line = [(0.0, 5.0), (0.0, 30.0), (0.0, 55.0)];
+        for (x, y) in beside_each_line {
+            draw(&ink, (x, y), (x + 30.0, y));
+        }
+        write_at(&notebook, &page.id, 200_000_000, "elm");
+        erase_all_ink_at(&notebook, &page.id, 200_000_000);
+        ink.refresh().unwrap();
+        assert_eq!(starts(&ink), []);
+
+        let trees = "oak\npine\nash";
+        let texts = texts_newest_first(&notebook, &page.id);
+        assert_eq!(texts, ["elm", trees, trees, "undated"]);
+        let versions = notebook.versions_newest_first(&page.id).unwrap();
+        let dated = versions.iter().filter(|past| past.edited_until.is_some());
+        assert_eq!(dated.count(), 3);
+
+        let with_ink = versions.get(1).unwrap();
+        notebook.restore_version(&page.id, with_ink).unwrap();
+        assert_eq!(note.refresh().unwrap(), trees);
+        lay_out(&ink, &note, 100, 600.0);
+        ink.refresh().unwrap();
+        assert_eq!(starts(&ink), beside_each_line);
+        let texts = texts_newest_first(&notebook, &page.id);
+        assert_eq!(texts, [trees, "elm", trees, trees, "undated"]);
+    }
+
+    #[test]
+    fn looking_at_a_past_whiteboard_changes_nothing() {
+        let (_folder, notebook, _house) = with_house();
+        let page = create(&notebook, ItemKind::Whiteboard, "Plan", None);
+        draw(
+            &notebook.open_whiteboard(&page.id).unwrap(),
+            (1.0, 1.0),
+            (9.0, 9.0),
+        );
+        let versions = notebook.versions_newest_first(&page.id).unwrap();
+        let past = notebook
+            .open_past_whiteboard(&page.id, versions.first().unwrap())
+            .unwrap();
+        draw(&past, (50.0, 50.0), (60.0, 60.0));
+        assert_eq!(starts(&past).len(), 2);
+        let current = notebook.open_whiteboard(&page.id).unwrap();
+        assert_eq!(starts(&current), [(1.0, 1.0)]);
     }
 
     #[test]

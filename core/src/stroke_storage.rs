@@ -1,4 +1,4 @@
-use loro::{LoroMap, LoroValue, UndoManager, ValueOrContainer};
+use loro::{LoroDoc, LoroMap, LoroValue, UndoManager, ValueOrContainer};
 use uuid::Uuid;
 
 use crate::geometry::Position;
@@ -65,10 +65,7 @@ impl StrokeStorage {
     }
 
     pub fn anchor(&self, id: &str) -> Option<Anchor> {
-        match self.anchor_map().get(id)? {
-            ValueOrContainer::Value(LoroValue::Binary(bytes)) => Anchor::from_bytes(&bytes),
-            _ => None,
-        }
+        decoded_anchor(&self.anchor_map().get(id)?)
     }
 
     pub fn set_anchor(&self, id: &str, anchor: &Anchor) -> Result<(), StorageError> {
@@ -107,11 +104,41 @@ impl StrokeStorage {
     }
 
     fn anchor_map(&self) -> LoroMap {
-        self.saved.document.get_map("anchors")
+        anchor_map(&self.saved.document)
     }
 
     fn stroke_map(&self) -> LoroMap {
         self.saved.document.get_map("strokes")
+    }
+}
+
+pub fn attach_to_same_characters(
+    ink: &LoroDoc,
+    from: &LoroDoc,
+    to: &LoroDoc,
+) -> Result<(), StorageError> {
+    let anchors = anchor_map(ink);
+    let mut moved = Vec::new();
+    anchors.for_each(|id, value| {
+        let anchor = decoded_anchor(&value);
+        if let Some(anchor) = anchor.and_then(|anchor| anchor.on_same_character(from, to)) {
+            moved.push((id.to_owned(), anchor));
+        }
+    });
+    for (id, anchor) in moved {
+        anchors.insert(&id, anchor.to_bytes())?;
+    }
+    Ok(())
+}
+
+fn anchor_map(document: &LoroDoc) -> LoroMap {
+    document.get_map("anchors")
+}
+
+fn decoded_anchor(value: &ValueOrContainer) -> Option<Anchor> {
+    match value {
+        ValueOrContainer::Value(LoroValue::Binary(bytes)) => Anchor::from_bytes(bytes),
+        _ => None,
     }
 }
 

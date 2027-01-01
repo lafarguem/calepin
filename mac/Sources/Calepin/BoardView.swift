@@ -62,7 +62,7 @@ final class BoardView: NSView {
   }
 
   override func hitTest(_ point: NSPoint) -> NSView? {
-    isDrawable ? super.hitTest(point) : nil
+    isDrawable || !isOverText ? super.hitTest(point) : nil
   }
 
   override func updateTrackingAreas() {
@@ -137,6 +137,7 @@ final class BoardView: NSView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    guard isDrawable else { return }
     if tool == .select && board.canGrabSelection(position: sample(event).position) {
       NSCursor.closedHand.set()
     }
@@ -144,10 +145,12 @@ final class BoardView: NSView {
   }
 
   override func mouseDragged(with event: NSEvent) {
+    guard isDrawable else { return }
     show(board.touchMove(sample: sample(event)))
   }
 
   override func mouseUp(with event: NSEvent) {
+    guard isDrawable else { return }
     alertOnFailure(board.touchUp)
     livePath = CGMutablePath()
     show([])
