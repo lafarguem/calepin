@@ -31,14 +31,16 @@ struct VersionList: View {
   }
 
   private func row(_ version: PageVersion) -> some View {
-    ItemLabel(
-      name: version.editedUntil.map(dateFormatter.string) ?? "Earlier",
-      preview: version == history.versions.first ? .line("Current version") : nil
-    )
-    .highlighted(version == history.version)
-    .onTapGesture { state.showVersion(version) }
-    .accessibilityElement(children: .combine)
-    .accessibilityAddTraits(.isButton)
+    Button {
+      state.showVersion(version)
+    } label: {
+      ItemLabel(
+        name: version.editedUntil.map(dateFormatter.string) ?? "Earlier",
+        preview: version == history.versions.first ? .line("Current version") : nil
+      )
+      .highlighted(version == history.version)
+    }
+    .buttonStyle(PressButtonStyle())
     .padding(.horizontal, 10)
   }
 }

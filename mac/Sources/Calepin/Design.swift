@@ -73,12 +73,20 @@ struct IconView: View {
 
 extension Animation {
   @MainActor static var gentle: Animation? {
-    NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? nil : .smooth(duration: 0.25)
+    NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+      ? nil : .timingCurve(0.1, 0.8, 0.2, 1, duration: 0.25)
   }
 }
 
 extension AnyTransition {
   static let panel = scale(scale: 0.97).combined(with: .opacity)
+}
+
+struct PressButtonStyle: PrimitiveButtonStyle {
+  func makeBody(configuration: Configuration) -> some View {
+    configuration.label
+      .onLongPressGesture(minimumDuration: 0, perform: configuration.trigger)
+  }
 }
 
 extension View {
