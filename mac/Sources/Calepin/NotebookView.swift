@@ -19,6 +19,8 @@ struct NotebookView: View {
         NameDialog(state: state, naming: naming)
       } else if let row = state.askedDeletion, let question = row.deletionQuestion {
         DeletionDialog(state: state, row: row, question: question)
+      } else if state.isSyncShown {
+        SyncDialog(state: state)
       } else if let search = state.search {
         SearchPanel(search: search) { page in
           state.search = nil

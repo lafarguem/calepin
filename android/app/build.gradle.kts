@@ -39,5 +39,6 @@ dependencies {
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.activity:activity-compose:1.13.0")
     implementation("androidx.compose.material3:material3")
+    implementation("com.google.android.gms:play-services-code-scanner:16.1.0")
     implementation("net.java.dev.jna:jna:5.15.0@aar")
 }

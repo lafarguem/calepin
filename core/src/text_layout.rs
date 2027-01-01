@@ -3,6 +3,7 @@ use loro::cursor::{Cursor, Side};
 
 use crate::geometry::Position;
 use crate::note::text;
+use crate::pen::MAX_RADIUS;
 use crate::stroke::Bounds;
 use crate::text_position::utf16_length;
 
@@ -10,6 +11,7 @@ use crate::text_position::utf16_length;
 pub struct TextLayout {
     pub lines: Vec<LineExtent>,
     pub width_for_ink: f32,
+    pub narrowest_width_for_ink: f32,
 }
 
 #[uniffi::export]
@@ -118,7 +120,10 @@ impl LaidOutText {
         Some(Anchor {
             edge,
             y_when_anchored,
-            drawn_width: self.layout.width_for_ink.max(ink.max.x),
+            drawn_width: self
+                .layout
+                .narrowest_width_for_ink
+                .max(ink.max.x + MAX_RADIUS),
             character,
         })
     }

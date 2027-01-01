@@ -26,6 +26,8 @@ struct CalepinApp: App {
             .keyboardShortcut("n", modifiers: [.command, .shift])
           Button("New Folder…") { state.naming = .create(.folder, inFolder: nil) }
             .keyboardShortcut("n", modifiers: [.command, .option])
+          Divider()
+          Button("Sync with Another Device…") { state.isSyncShown = true }
         }
         CommandGroup(after: .textEditing) {
           Button("Search…", action: state.startSearch)

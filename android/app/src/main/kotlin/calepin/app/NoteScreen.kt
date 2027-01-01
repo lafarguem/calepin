@@ -49,6 +49,7 @@ import calepin.core.TextLayout
 import calepin.core.lineRangesUtf16
 import calepin.core.linkDraft
 import calepin.core.linkToPageNamed
+import calepin.core.textEdit
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -91,8 +92,18 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
         }
         launch { snapshotFlow { field.text.toString() }.collect { state.save(note, it) } }
         layouts.collect { layout ->
-            state.save(note, layout.layoutInput.text.text)
-            ink.layOut(layout.forInk(inkWidth, density))
+            val text = field.text.toString()
+            if (text == layout.layoutInput.text.text) {
+                state.save(note, text)
+                ink.layOut(layout.forInk(inkWidth, density))
+            }
+        }
+    }
+    LaunchedEffect(field) {
+        state.receivedChanges.collect {
+            state.save(note, field.text.toString())
+            state.refreshedText(note)?.let { field.replaceText(it) }
+            ink.showReceivedChanges()
         }
     }
     var isPenOn by remember(note) { mutableStateOf(false) }
@@ -154,6 +165,13 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
     }
 }
 
+private fun TextFieldState.replaceText(newText: String) {
+    val change = textEdit(text.toString(), newText)
+    if (text.toString() != newText) {
+        edit { replace(change.startUtf16.toInt(), change.endUtf16.toInt(), change.replacement) }
+    }
+}
+
 private fun TextLayoutResult.forInk(width: Dp, density: Density) = with(density) {
     val lines = lineRangesUtf16(layoutInput.text.text).map { line ->
         LineExtent(
@@ -164,6 +182,7 @@ private fun TextLayoutResult.forInk(width: Dp, density: Density) = with(density)
     TextLayout(
         lines = lines,
         widthForInk = width.value,
+        narrowestWidthForInk = width.value,
     )
 }
 

@@ -26,7 +26,7 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - No icons and no dividers.
 - Page names are unique, so links are never ambiguous: a second "Plan" becomes "Plan 2".
 - Mac: "+ Note" and "+ Whiteboard" sit at the bottom, and folders are made from the File menu.
-- Android: one round "+" sits at the bottom right, beside the search field. It opens a sheet to choose a note, a whiteboard or a folder.
+- Android: one round "+" sits at the bottom right, beside the search field. It opens a sheet to choose a note, a whiteboard, a folder or sync.
 - Folder: its name in bold, with its page count in faint on the right. It opens in place, with its contents just below it, indented by 20 on Android and 14 on the Mac. Folders can hold folders and come before pages.
 - "Recently deleted", in faint, ends the list when it holds something, and opens in place like a folder.
 - Actions on a row are in its context menu on the Mac, and in a sheet at the bottom after a long press on Android.
@@ -42,6 +42,12 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 ## Dialogs
 
 A floating panel on the page colour, over a dimmed window. The main button is page on ink and Cancel is ink on the selected colour, never red. Android uses its native dialog shape in the same colours.
+
+## Sync
+
+- Mac: File, then "Sync with Another Device…". Android: "+", then "Sync". Both are dialogs or sheets like the others.
+- Once sync is on, the Mac shows a code to scan on the phone, and both show the recovery key. The code is always black on white so that cameras can read it.
+- Changes from the other device appear in place, without moving the caret. Being offline shows nothing: changes wait and are sent later.
 
 ## Links in notes
 

@@ -28,6 +28,10 @@ import calepin.core.Row
 sealed interface Question {
     data object Create : Question
 
+    data object Sync : Question
+
+    data object TypedKey : Question
+
     class NewItem(val label: String, val kind: ItemKind, val folderId: String?) : Question
 
     class NewName(val item: Item) : Question
@@ -47,18 +51,31 @@ fun QuestionDialog(
     close: () -> Unit,
 ) {
     when (question) {
-        is Question.Create -> ActionSheet(close) { createActions(folderId = null, ask) }
-        is Question.NewItem -> NameDialog(
+        is Question.Create -> ActionSheet(close) {
+            createActions(folderId = null, ask) + Action("Sync") { ask(Question.Sync) }
+        }
+        is Question.Sync -> SyncDialog(state, ask, close)
+        is Question.TypedKey -> TextDialog(
+            "Sync with another device",
+            "Recovery key",
+            suggestion = "",
+            confirmLabel = "Join",
+            save = state::joinSync,
+            close = close,
+        )
+        is Question.NewItem -> TextDialog(
             question.label,
+            "Name",
             suggestion = "",
             save = { state.create(question.kind, it, question.folderId) },
-            close,
+            close = close,
         )
-        is Question.NewName -> NameDialog(
+        is Question.NewName -> TextDialog(
             "Rename",
+            "Name",
             question.item.name,
             save = { state.rename(question.item, it) },
-            close,
+            close = close,
         )
         is Question.Actions -> ActionSheet(close) { actions(question.row, state, ask) }
         is Question.MoveTo -> ActionSheet(close) {
@@ -82,7 +99,7 @@ fun QuestionDialog(
     }
 }
 
-private class Action(val label: String, val run: () -> Unit)
+class Action(val label: String, val run: () -> Unit)
 
 private fun createActions(folderId: String?, ask: (Question) -> Unit): List<Action> =
     listOf(
@@ -117,7 +134,7 @@ private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): Li
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ActionSheet(close: () -> Unit, actions: () -> List<Action>) {
+fun ActionSheet(close: () -> Unit, actions: () -> List<Action>) {
     val shown = remember { actions() }
     ModalBottomSheet(
         onDismissRequest = close,
@@ -150,9 +167,11 @@ private fun ActionSheet(close: () -> Unit, actions: () -> List<Action>) {
 }
 
 @Composable
-private fun NameDialog(
+private fun TextDialog(
     title: String,
+    label: String,
     suggestion: String,
+    confirmLabel: String = "Save",
     save: (String) -> Unit,
     close: () -> Unit,
 ) {
@@ -163,7 +182,7 @@ private fun NameDialog(
         text = {
             OutlinedTextField(
                 state = name,
-                label = { Text("Name") },
+                label = { Text(label) },
                 lineLimits = TextFieldLineLimits.SingleLine,
             )
         },
@@ -174,7 +193,7 @@ private fun NameDialog(
                     save(name.text.toString())
                     close()
                 },
-            ) { Text("Save") }
+            ) { Text(confirmLabel) }
         },
         dismissButton = { TextButton(onClick = close) { Text("Cancel") } },
     )

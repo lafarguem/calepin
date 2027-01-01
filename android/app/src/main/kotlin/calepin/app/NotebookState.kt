@@ -16,6 +16,12 @@ import calepin.core.Notebook
 import calepin.core.Polyline
 import calepin.core.Row
 import calepin.core.StorageException
+import calepin.core.SyncException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 sealed interface PagePreview {
     class Line(val text: String) : PagePreview
@@ -28,9 +34,11 @@ sealed interface PagePreview {
 }
 
 sealed interface OpenedPage {
-    class OfNote(val name: String, val note: Note) : OpenedPage
+    val id: String
 
-    class OfWhiteboard(val board: BoardState) : OpenedPage
+    class OfNote(override val id: String, val name: String, val note: Note) : OpenedPage
+
+    class OfWhiteboard(override val id: String, val board: BoardState) : OpenedPage
 }
 
 class NotebookState(val notebook: Notebook) {
@@ -40,15 +48,66 @@ class NotebookState(val notebook: Notebook) {
         private set
     var openedPage by mutableStateOf<OpenedPage?>(null)
         private set
-    var failure by mutableStateOf<StorageException?>(null)
+    var failure by mutableStateOf<Exception?>(null)
         private set
+    var recoveryKey by mutableStateOf<String?>(null)
+        private set
+    val receivedChanges = MutableSharedFlow<Unit>()
     val listPosition = LazyListState()
     val previews = mutableStateMapOf<String, PagePreview>()
+    private val scope = MainScope()
     private val expandedFolderIds = mutableSetOf<String>()
     private var refreshPreviewOnClose: () -> Unit = {}
 
     init {
         refreshRows()
+        recoveryKey = notebook.recoveryKey()
+    }
+
+    fun startSync() = linkInBackground { notebook.startSync() }
+
+    fun joinSync(typedKey: String) = linkInBackground { notebook.joinSync(typedKey) }
+
+    fun syncInBackground() {
+        scope.launch { sync() }
+    }
+
+    private fun linkInBackground(link: () -> Unit) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { link() }
+                recoveryKey = notebook.recoveryKey()
+            } catch (caught: SyncException) {
+                failure = caught
+            }
+        }
+    }
+
+    suspend fun sync(): Boolean {
+        try {
+            val changedPageIds = withContext(Dispatchers.IO) { notebook.sync() }
+            if (changedPageIds.isNotEmpty()) showReceivedChanges(changedPageIds)
+        } catch (_: SyncException.Connection) {
+            return true
+        } catch (caught: SyncException) {
+            failure = caught
+            return false
+        }
+        return true
+    }
+
+    private suspend fun showReceivedChanges(changedPageIds: List<String>) {
+        changeList { previews -= changedPageIds.toSet() }
+        val page = openedPage
+        if (page != null && notebook.item(page.id) == null) openedPage = null
+        if (page is OpenedPage.OfWhiteboard) page.board.showReceivedChanges()
+        receivedChanges.emit(Unit)
+    }
+
+    fun refreshedText(note: Note): String? {
+        var text: String? = null
+        reportFailure { text = note.refresh() }
+        return text
     }
 
     fun newSearch(): SearchState? {
@@ -106,6 +165,10 @@ class NotebookState(val notebook: Notebook) {
 
     fun save(note: Note, text: String) = reportFailure { note.setText(text) }
 
+    fun report(caught: Exception) {
+        failure = caught
+    }
+
     fun dismissFailure() {
         failure = null
     }
@@ -141,9 +204,12 @@ class NotebookState(val notebook: Notebook) {
 
     private fun opened(item: Item): OpenedPage? = when (item.kind) {
         ItemKind.FOLDER -> null
-        ItemKind.NOTE -> OpenedPage.OfNote(item.name, notebook.openNote(item.id))
+        ItemKind.NOTE -> OpenedPage.OfNote(item.id, item.name, notebook.openNote(item.id))
         ItemKind.WHITEBOARD ->
-            OpenedPage.OfWhiteboard(BoardState(notebook.openWhiteboard(item.id), ::reportFailure))
+            OpenedPage.OfWhiteboard(
+                item.id,
+                BoardState(notebook.openWhiteboard(item.id), ::reportFailure),
+            )
     }
 
     private fun preview(page: OpenedPage): PagePreview = when (page) {

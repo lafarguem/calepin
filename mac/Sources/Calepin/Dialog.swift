@@ -6,7 +6,7 @@ struct Dialog<Content: View>: View {
   let confirmLabel: String
   var isConfirmEnabled = true
   let confirm: () -> Void
-  let cancel: () -> Void
+  let cancel: (() -> Void)?
   @ViewBuilder let content: Content
 
   var body: some View {
@@ -19,8 +19,10 @@ struct Dialog<Content: View>: View {
         content
         HStack(spacing: 8) {
           Spacer()
-          button("Cancel", text: .ink, background: .selected, action: cancel)
-            .keyboardShortcut(.cancelAction)
+          if let cancel {
+            button("Cancel", text: .ink, background: .selected, action: cancel)
+              .keyboardShortcut(.cancelAction)
+          }
           button(confirmLabel, text: .page, background: .ink, action: confirm)
             .disabled(!isConfirmEnabled)
             .opacity(isConfirmEnabled ? 1 : 0.4)
@@ -47,6 +49,20 @@ struct Dialog<Content: View>: View {
   }
 }
 
+struct DialogField: View {
+  let label: String
+  @Binding var text: String
+
+  var body: some View {
+    TextField(label, text: $text)
+      .textFieldStyle(.plain)
+      .font(.instrumentSans(size: 14))
+      .foregroundStyle(Color(nsColor: .ink))
+      .padding(10)
+      .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(nsColor: .symbol)))
+  }
+}
+
 struct DeletionDialog: View {
   let state: NotebookState
   let row: Row
@@ -69,14 +85,9 @@ struct NameDialog: View {
       title: naming.title, confirmLabel: "Save", isConfirmEnabled: !state.typedName.isEmpty,
       confirm: save, cancel: { state.naming = nil },
       content: {
-        TextField("Name", text: $state.typedName)
-          .textFieldStyle(.plain)
-          .font(.instrumentSans(size: 14))
-          .foregroundStyle(Color(nsColor: .ink))
+        DialogField(label: "Name", text: $state.typedName)
           .focused($isNameFocused)
           .onSubmit(save)
-          .padding(10)
-          .overlay(RoundedRectangle(cornerRadius: 7).stroke(Color(nsColor: .symbol)))
           .onAppear { isNameFocused = true }
       })
   }

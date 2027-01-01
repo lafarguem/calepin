@@ -1,0 +1,18 @@
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "calepin",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-31",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "traces": { "enabled": true }
+  },
+  "d1_databases": [
+    {
+      "binding": "DATABASE",
+      "database_name": "calepin",
+      "database_id": "c09e69ff-b7fe-45f2-aceb-c0f6065270d7"
+    }
+  ]
+}

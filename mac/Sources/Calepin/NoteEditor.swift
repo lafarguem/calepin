@@ -120,6 +120,21 @@ final class NoteTextView: NSTextView {
     return enclosingScrollView.convert(window.convertFromScreen(onScreen), from: nil)
   }
 
+  func replaceText(with newText: String) {
+    let edit = textEdit(old: string, new: newText)
+    let replaced = NSRange(Int(edit.startUtf16)..<Int(edit.endUtf16))
+    let added = edit.replacement.utf16.count
+    let selection = selectedRange()
+    func moved(_ index: Int) -> Int {
+      if index <= replaced.location { return index }
+      if index >= replaced.upperBound { return index + added - replaced.length }
+      return replaced.location + min(index - replaced.location, added)
+    }
+    textStorage?.replaceCharacters(in: replaced, with: edit.replacement)
+    setSelectedRange(NSRange(moved(selection.location)..<moved(selection.upperBound)))
+    undoManager?.removeAllActions()
+  }
+
   func apply(_ spans: [MarkdownSpan]) {
     textStorage?.apply(spans)
   }
@@ -138,8 +153,11 @@ final class NoteTextView: NSTextView {
         top: Float(rectOfRow(at: line.startUtf16).minY),
         bottom: Float(rectOfRow(at: line.endUtf16).maxY))
     }
+    let narrowest = NotebookView.narrowestPageWidth
     ink.layOut(
-      TextLayout(lines: lines, widthForInk: Float(NotebookView.narrowestPageWidth - textLeft)))
+      TextLayout(
+        lines: lines, widthForInk: Float(max(bounds.width, narrowest) - textLeft),
+        narrowestWidthForInk: Float(narrowest - textLeft)))
   }
 
   private func rectOfRow(at index: UInt32) -> NSRect {
@@ -184,8 +202,12 @@ final class NoteTextView: NSTextView {
       textContainerInset = inset
     }
     super.layout()
+    let isNewWidth = ink.frame.width != bounds.width
     ink.frame = bounds
     ink.topLeft = CGPoint(x: textLeft, y: textContainerOrigin.y)
+    if isNewWidth {
+      layOutInk()
+    }
   }
 }
 
@@ -243,8 +265,33 @@ final class NoteController: NSObject, NSTextViewDelegate {
     }
     textView.layOutInk()
     textView.delegate = self
+    state.showReceivedNote = { [weak self, weak textView] in
+      if let self, let textView {
+        showReceivedChanges(in: textView, ink: ink)
+      }
+    }
     panels.chooseLink = { [weak textView] page in textView?.insertLink(to: page) }
     return textView
+  }
+
+  private func showReceivedChanges(in textView: NoteTextView, ink: BoardView) {
+    let isComposingLetter = textView.hasMarkedText()
+    if isComposingLetter {
+      Task {
+        try await Task.sleep(for: .seconds(1))
+        showReceivedChanges(in: textView, ink: ink)
+      }
+      return
+    }
+    alertOnFailure {
+      let text = try note.refresh()
+      if text != textView.string {
+        textView.replaceText(with: text)
+      }
+      applyStyles(to: textView)
+      textView.layOutInk()
+      ink.showReceivedChanges()
+    }
   }
 
   func textDidChange(_ notification: Notification) {

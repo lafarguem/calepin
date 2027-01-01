@@ -40,6 +40,7 @@ class BoardState(
     var bottom by mutableStateOf(0.dp)
         private set
     private val savedPaths = mutableMapOf<String, Path>()
+    private var widthForInk = 0f
 
     init {
         refresh()
@@ -75,7 +76,7 @@ class BoardState(
     }
 
     fun touchCancel() {
-        board.touchCancel()
+        reportFailure(board::touchCancel)
         clearLivePath()
     }
 
@@ -86,7 +87,15 @@ class BoardState(
     fun adopt(sketch: FormerSketch, note: Note, top: Dp) =
         change { note.adoptSketch(board, sketch.id, top.value) }
 
-    fun layOut(text: TextLayout) = change { board.layOutText(text) }
+    fun layOut(text: TextLayout) {
+        if (text.widthForInk != widthForInk) {
+            widthForInk = text.widthForInk
+            savedPaths.clear()
+        }
+        change { board.layOutText(text) }
+    }
+
+    fun showReceivedChanges() = change(board::refresh)
 
     fun moveViewport(before: Position, after: Position, zoom: Float) {
         viewport = viewportTransformed(viewport, before, after, zoom)
