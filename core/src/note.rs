@@ -1,4 +1,4 @@
-use loro::{LoroText, UpdateOptions};
+use loro::{LoroDoc, LoroText, UpdateOptions};
 use parking_lot::Mutex;
 
 use crate::board::Board;
@@ -29,7 +29,7 @@ impl Note {
 #[uniffi::export]
 impl Note {
     pub fn text(&self) -> String {
-        text(&self.saved.lock()).to_string()
+        text(&self.saved.lock().document).to_string()
     }
 
     pub fn first_line(&self) -> String {
@@ -37,7 +37,8 @@ impl Note {
     }
 
     pub fn open_ink(&self) -> Result<Board, StorageError> {
-        self.open_board("ink")
+        let text = self.saved.lock().document.clone();
+        Board::open_over_text(self.database.clone(), &format!("{}/ink", self.id), text)
     }
 
     pub fn text_with_empty_lines_for_sketches(
@@ -52,7 +53,7 @@ impl Note {
                 continue;
             };
             let id = sketch.to_string();
-            let bottom = self.open_board(&id)?.bottom();
+            let bottom = self.open_former_sketch(&id)?.bottom();
             if bottom > 0.0 {
                 sketches.push(FormerSketch {
                     id,
@@ -69,22 +70,25 @@ impl Note {
     }
 
     pub fn adopt_sketch(&self, ink: &Board, sketch_id: &str, top: f32) -> Result<(), StorageError> {
-        ink.adopt_strokes(&self.open_board(sketch_id)?, Position { x: 0.0, y: top })
+        ink.adopt_strokes(
+            &self.open_former_sketch(sketch_id)?,
+            Position { x: 0.0, y: top },
+        )
     }
 
     pub fn set_text(&self, new_text: &str) -> Result<(), StorageError> {
         let mut saved = self.saved.lock();
-        text(&saved).update(new_text, UpdateOptions::default())?;
+        text(&saved.document).update(new_text, UpdateOptions::default())?;
         saved.save()
     }
 }
 
 impl Note {
-    fn open_board(&self, name: &str) -> Result<Board, StorageError> {
-        Board::open(self.database.clone(), &format!("{}/{name}", self.id))
+    fn open_former_sketch(&self, sketch_id: &str) -> Result<Board, StorageError> {
+        Board::open(self.database.clone(), &format!("{}/{sketch_id}", self.id))
     }
 }
 
-fn text(saved: &SavedDocument) -> LoroText {
-    saved.document.get_text("text")
+pub fn text(document: &LoroDoc) -> LoroText {
+    document.get_text("text")
 }

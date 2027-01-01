@@ -14,6 +14,7 @@ mod sketch;
 mod storage;
 mod stroke;
 mod stroke_storage;
+mod text_layout;
 mod text_position;
 mod viewport;
 
@@ -32,7 +33,7 @@ pub use search::{Search, SearchResult};
 pub use sketch::{FormerSketch, TextWithFormerSketches};
 pub use storage::StorageError;
 pub use stroke::eraser_radius;
-pub use text_position::first_line_after_edit_utf16;
+pub use text_layout::{LineExtent, LineRange, TextLayout, line_ranges_utf16};
 pub use viewport::{Viewport, viewport_identity, viewport_to_board, viewport_transformed};
 
 uniffi::setup_scaffolding!();

@@ -217,7 +217,7 @@ mod tests {
     use super::*;
     use crate::item_list::Row;
     use crate::markdown::MarkdownStyle;
-    use crate::{Position, Sample, Tool};
+    use crate::{LineExtent, Position, Sample, TextLayout, Tool};
 
     fn open(folder: &TempDir) -> Notebook {
         Notebook::open(folder.path().to_str().unwrap()).unwrap()
@@ -508,16 +508,24 @@ mod tests {
         assert_eq!(linked_id(&notebook, "Plan 3 2"), Some(first.id));
     }
 
-    #[test]
-    fn former_sketches_become_ink_over_empty_lines_until_deleted_forever() {
-        let (_folder, notebook, _house) = with_house();
+    fn with_note() -> (TempDir, Notebook, Item, Note) {
+        let (folder, notebook, _house) = with_house();
         let page = create(&notebook, ItemKind::Note, "Shelves", None);
         let note = notebook.open_note(&page.id).unwrap();
-        note.set_text("🥚\n\u{F0001}\n\u{F0002}\nOak").unwrap();
-        let at = |x: f32, y: f32| Sample {
+        (folder, notebook, page, note)
+    }
+
+    fn at(x: f32, y: f32) -> Sample {
+        Sample {
             position: Position { x, y },
             time: Duration::ZERO,
-        };
+        }
+    }
+
+    #[test]
+    fn former_sketches_become_ink_over_empty_lines_until_deleted_forever() {
+        let (_folder, notebook, page, note) = with_note();
+        note.set_text("🥚\n\u{F0001}\n\u{F0002}\nOak").unwrap();
         let sketch = Board::open(notebook.database.clone(), &format!("{}/\u{F0001}", page.id));
         let sketch = sketch.unwrap();
         sketch.touch_down(Tool::Pen, at(10.0, 10.0));
@@ -531,7 +539,14 @@ mod tests {
         let ink = note.open_ink().unwrap();
         note.adopt_sketch(&ink, &converted.sketches[0].id, 20.0)
             .unwrap();
+        note.set_text(&converted.text).unwrap();
+        lay_out(&ink, &note, 100, 600.0);
         ink.undo().unwrap();
+        assert_eq!(starts(&ink), [(10.0, 30.0)]);
+        note.set_text(&format!("new\n{}", converted.text)).unwrap();
+        lay_out(&ink, &note, 100, 600.0);
+        assert_eq!(starts(&ink), [(10.0, 54.0)]);
+        note.set_text(&converted.text).unwrap();
         drop(ink);
 
         let bottom = || {
@@ -542,6 +557,101 @@ mod tests {
         assert_eq!(bottom(), 65.0);
         notebook.delete_forever(&page.id).unwrap();
         assert_eq!(bottom(), 0.0);
+    }
+
+    fn lay_out(ink: &Board, note: &Note, characters_per_row: usize, width_for_ink: f32) {
+        let mut top = 0.0;
+        let mut lines = Vec::new();
+        for line in note.text().split('\n') {
+            let mut bottom = top;
+            for _ in 0..line.len().div_ceil(characters_per_row).max(1) {
+                bottom += 20.0;
+            }
+            lines.push(LineExtent { top, bottom });
+            top = bottom + 4.0;
+        }
+        ink.lay_out_text(TextLayout {
+            lines,
+            width_for_ink,
+        })
+        .unwrap();
+    }
+
+    fn draw(ink: &Board, from: (f32, f32), to: (f32, f32)) {
+        ink.touch_down(Tool::Pen, at(from.0, from.1));
+        ink.touch_move(at(to.0, to.1));
+        ink.touch_up().unwrap();
+    }
+
+    fn starts(ink: &Board) -> Vec<(f32, f32)> {
+        let placements = ink.stroke_placements().into_iter();
+        placements
+            .map(|stroke| (stroke.position.x, stroke.position.y))
+            .collect()
+    }
+
+    #[test]
+    fn ink_stays_beside_its_line_when_text_changes_or_wraps_differently() {
+        let (_folder, _notebook, _page, note) = with_note();
+        note.set_text(
+            "a long line that wraps when it is narrow\ntwo\n\n\n\nthe end wraps when narrow",
+        )
+        .unwrap();
+        let ink = note.open_ink().unwrap();
+        lay_out(&ink, &note, 100, 600.0);
+        draw(&ink, (0.0, 30.0), (50.0, 30.0));
+        draw(&ink, (0.0, 50.0), (0.0, 110.0));
+        draw(&ink, (0.0, 51.0), (40.0, 51.0));
+        draw(&ink, (0.0, 160.0), (40.0, 160.0));
+        let drawn = [(0.0, 30.0), (0.0, 50.0), (0.0, 51.0), (0.0, 160.0)];
+        assert_eq!(starts(&ink), drawn);
+
+        let edit = |from: &str, to: &str| {
+            note.set_text(&note.text().replacen(from, to, 1)).unwrap();
+            lay_out(&ink, &note, 100, 600.0);
+        };
+        edit("is narrow\n", "is narrow\nnew\n");
+        assert_eq!(starts(&ink), drawn.map(|(x, y)| (x, y + 24.0)));
+        edit("when narrow", "when narrow\nmore\nand more");
+        assert_eq!(starts(&ink), drawn.map(|(x, y)| (x, y + 24.0)));
+        edit("\nmore\nand more", "");
+        edit("new\n", "");
+        assert_eq!(starts(&ink), drawn);
+        edit("two\n\n", "two\n\nnew\n");
+        let lower_drawing = [(0.0, 30.0), (0.0, 74.0), (0.0, 75.0), (0.0, 184.0)];
+        assert_eq!(starts(&ink), lower_drawing);
+        edit("new\n", "");
+
+        let narrow = note.open_ink().unwrap();
+        lay_out(&narrow, &note, 20, 600.0);
+        let wrapped = [(0.0, 50.0), (0.0, 70.0), (0.0, 71.0), (0.0, 200.0)];
+        assert_eq!(starts(&narrow), wrapped);
+        ink.undo().unwrap();
+        assert_eq!(starts(&ink), drawn[..3]);
+    }
+
+    #[test]
+    fn ink_from_a_wider_screen_fits_and_can_be_moved_without_drifting() {
+        let (_folder, _notebook, _page, note) = with_note();
+        note.set_text("one\ntwo\nthree").unwrap();
+        let wide = note.open_ink().unwrap();
+        lay_out(&wide, &note, 100, 600.0);
+        draw(&wide, (398.0, 58.0), (598.0, 58.0));
+
+        let narrow = note.open_ink().unwrap();
+        lay_out(&narrow, &note, 20, 300.0);
+        assert_eq!(starts(&narrow), [(199.0, 53.0)]);
+        draw(&narrow, (10.0, 90.0), (20.0, 90.0));
+        narrow.touch_down(Tool::Select, at(250.0, 53.0));
+        narrow.touch_up().unwrap();
+        narrow.touch_down(Tool::Select, at(250.0, 53.0));
+        narrow.touch_move(at(240.0, 13.0));
+        narrow.touch_up().unwrap();
+        assert_eq!(starts(&narrow), [(189.0, 13.0), (10.0, 90.0)]);
+        draw(&narrow, (189.0, 6.0), (200.0, 6.0));
+        let reopened = note.open_ink().unwrap();
+        lay_out(&reopened, &note, 20, 300.0);
+        assert_eq!(starts(&reopened), starts(&narrow));
     }
 
     #[test]

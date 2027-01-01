@@ -56,8 +56,7 @@ final class NoteTextView: NSTextView {
   }
 
   private let ink: BoardView
-  private var shownText = ""
-  private var shownHeight: CGFloat = 0
+  private let textLeft: CGFloat = 72
   private let layoutStorage = NSTextStorage()
   private let noteLayoutManager = NoteLayoutManager()
   private let nameLabel = NSTextField(wrappingLabelWithString: "")
@@ -127,31 +126,31 @@ final class NoteTextView: NSTextView {
 
   func adopt(_ sketches: [FormerSketch], from note: Note) {
     for sketch in sketches {
-      ink.adopt(sketch, from: note, top: topOfLine(at: sketch.startUtf16))
-    }
-    rememberShownText()
-  }
-
-  func moveInkAfterEdit() {
-    let line = firstLineAfterEditUtf16(old: shownText, new: string)
-    let heightBefore = shownHeight
-    rememberShownText()
-    let distance = shownHeight - heightBefore
-    if let line, distance != 0 {
-      ink.moveInk(below: topOfLine(at: line) - distance, by: distance)
+      ink.adopt(sketch, from: note, top: rectOfRow(at: sketch.startUtf16).minY)
     }
   }
 
-  private func rememberShownText() {
+  func layOutInk() {
     guard let textContainer else { return }
     noteLayoutManager.ensureLayout(for: textContainer)
-    shownText = string
-    shownHeight = noteLayoutManager.usedRect(for: textContainer).maxY
+    let lines = lineRangesUtf16(text: string).map { line in
+      LineExtent(
+        top: Float(rectOfRow(at: line.startUtf16).minY),
+        bottom: Float(rectOfRow(at: line.endUtf16).maxY))
+    }
+    ink.layOut(
+      TextLayout(lines: lines, widthForInk: Float(NotebookView.narrowestPageWidth - textLeft)))
   }
 
-  private func topOfLine(at start: UInt32) -> CGFloat {
-    let glyph = noteLayoutManager.glyphIndexForCharacter(at: Int(start))
-    return noteLayoutManager.lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil).minY
+  private func rectOfRow(at index: UInt32) -> NSRect {
+    let emptyLastRow = noteLayoutManager.extraLineFragmentRect
+    if index == string.utf16.count, emptyLastRow.height > 0 || string.isEmpty {
+      return emptyLastRow
+    }
+    let glyph = min(
+      noteLayoutManager.glyphIndexForCharacter(at: Int(index)), noteLayoutManager.numberOfGlyphs - 1
+    )
+    return noteLayoutManager.lineFragmentUsedRect(forGlyphAt: glyph, effectiveRange: nil)
   }
 
   override func mouseMoved(with event: NSEvent) {
@@ -175,7 +174,7 @@ final class NoteTextView: NSTextView {
   }
 
   override func layout() {
-    let margin = NSPoint(x: 70, y: 44)
+    let margin = NSPoint(x: textLeft - 2, y: 44)
     let width = max(bounds.width - 2 * margin.x, 0)
     let available = NSSize(width: width, height: .infinity)
     let height = nameLabel.sizeThatFits(available).height
@@ -186,9 +185,7 @@ final class NoteTextView: NSTextView {
     }
     super.layout()
     ink.frame = bounds
-    ink.topLeft = CGPoint(
-      x: textContainerOrigin.x + (textContainer?.lineFragmentPadding ?? 0),
-      y: textContainerOrigin.y)
+    ink.topLeft = CGPoint(x: textLeft, y: textContainerOrigin.y)
   }
 }
 
@@ -200,9 +197,14 @@ private final class NoteLayoutManager: NSLayoutManager, NSLayoutManagerDelegate 
     baselineOffset: UnsafeMutablePointer<CGFloat>, in textContainer: NSTextContainer,
     forGlyphRange glyphRange: NSRange
   ) -> Bool {
-    let start = characterIndexForGlyph(at: glyphRange.location)
-    let style = textStorage?.attribute(.paragraphStyle, at: start, effectiveRange: nil)
-    // WHY: AppKit draws the caret as tall as the used rect, which includes the line spacing
+    guard let textStorage else { return false }
+    let row = characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+    let isLastRow = NSMaxRange(row) == textStorage.length && !textStorage.string.hasSuffix("\n")
+    if isLastRow {
+      return false
+    }
+    let style = textStorage.attribute(.paragraphStyle, at: row.location, effectiveRange: nil)
+    // WHY: AppKit draws the caret as tall as the used rect, which includes the spacing below a row
     lineFragmentUsedRect.pointee.size.height -= (style as? NSParagraphStyle)?.lineSpacing ?? 0
     return true
   }
@@ -239,6 +241,7 @@ final class NoteController: NSObject, NSTextViewDelegate {
     if !saved.sketches.isEmpty {
       alertOnFailure { try note.setText(newText: saved.text) }
     }
+    textView.layOutInk()
     textView.delegate = self
     panels.chooseLink = { [weak textView] page in textView?.insertLink(to: page) }
     return textView
@@ -250,8 +253,8 @@ final class NoteController: NSObject, NSTextViewDelegate {
       applyStyles(to: textView)
       textView.typingAttributes = plainAttributes
     }
-    textView.moveInkAfterEdit()
     alertOnFailure { try note.setText(newText: textView.string) }
+    textView.layOutInk()
     state.refreshOpenedPreview()
     refreshSuggestions(for: textView)
   }

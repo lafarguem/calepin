@@ -97,8 +97,8 @@ final class BoardView: NSView {
     change { try note.adoptSketch(ink: board, sketchId: sketch.id, top: Float(top)) }
   }
 
-  func moveInk(below y: CGFloat, by distance: CGFloat) {
-    change { try board.moveInkBelow(y: Float(y), by: Float(distance)) }
+  func layOut(_ text: TextLayout) {
+    change { try board.layOutText(layout: text) }
   }
 
   private func clearSelection() {

@@ -15,6 +15,7 @@ import calepin.core.Outline
 import calepin.core.Position
 import calepin.core.Sample
 import calepin.core.StrokePlacement
+import calepin.core.TextLayout
 import calepin.core.Tool
 import calepin.core.Viewport
 import calepin.core.viewportIdentity
@@ -85,7 +86,7 @@ class BoardState(
     fun adopt(sketch: FormerSketch, note: Note, top: Dp) =
         change { note.adoptSketch(board, sketch.id, top.value) }
 
-    fun moveInkBelow(y: Dp, by: Dp) = change { board.moveInkBelow(y.value, by.value) }
+    fun layOut(text: TextLayout) = change { board.layOutText(text) }
 
     fun moveViewport(before: Position, after: Position, zoom: Float) {
         viewport = viewportTransformed(viewport, before, after, zoom)

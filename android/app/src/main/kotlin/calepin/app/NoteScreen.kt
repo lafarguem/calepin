@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
@@ -42,8 +43,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import calepin.core.LineExtent
 import calepin.core.Note
-import calepin.core.firstLineAfterEditUtf16
+import calepin.core.TextLayout
+import calepin.core.lineRangesUtf16
 import calepin.core.linkDraft
 import calepin.core.linkToPageNamed
 import kotlin.math.ceil
@@ -78,17 +81,18 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
             }
         }
     }
+    val inkWidth = with(density) { LocalWindowInfo.current.containerSize.width.toDp() } - NOTE_MARGIN
     LaunchedEffect(field) {
         val layouts = snapshotFlow { links.textLayout() }.filterNotNull()
-        var shown = layouts.first()
+        val first = layouts.first()
         for (sketch in saved.sketches) {
-            val line = shown.getLineForOffset(sketch.startUtf16.toInt())
-            ink.adopt(sketch, note, with(density) { shown.getLineTop(line).toDp() })
+            val line = first.getLineForOffset(sketch.startUtf16.toInt())
+            ink.adopt(sketch, note, with(density) { first.getLineTop(line).toDp() })
         }
         launch { snapshotFlow { field.text.toString() }.collect { state.save(note, it) } }
         layouts.collect { layout ->
-            ink.follow(shown, layout, density)
-            shown = layout
+            state.save(note, layout.layoutInput.text.text)
+            ink.layOut(layout.forInk(inkWidth, density))
         }
     }
     var isPenOn by remember(note) { mutableStateOf(false) }
@@ -150,17 +154,17 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
     }
 }
 
-private fun BoardState.follow(
-    before: TextLayoutResult,
-    after: TextLayoutResult,
-    density: Density,
-) = with(density) {
-    val line = firstLineAfterEditUtf16(before.layoutInput.text.text, after.layoutInput.text.text)
-    val movedBy = after.multiParagraph.height - before.multiParagraph.height
-    if (line != null && movedBy != 0f) {
-        val top = after.getLineTop(after.getLineForOffset(line.toInt()))
-        moveInkBelow((top - movedBy).toDp(), movedBy.toDp())
+private fun TextLayoutResult.forInk(width: Dp, density: Density) = with(density) {
+    val lines = lineRangesUtf16(layoutInput.text.text).map { line ->
+        LineExtent(
+            top = getLineTop(getLineForOffset(line.startUtf16.toInt())).toDp().value,
+            bottom = getLineBottom(getLineForOffset(line.endUtf16.toInt())).toDp().value,
+        )
     }
+    TextLayout(
+        lines = lines,
+        widthForInk = width.value,
+    )
 }
 
 @Composable

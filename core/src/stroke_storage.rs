@@ -4,6 +4,7 @@ use uuid::Uuid;
 use crate::geometry::Position;
 use crate::storage::{Database, SavedDocument, StorageError};
 use crate::stroke::{Stroke, Strokes};
+use crate::text_layout::Anchor;
 
 const OUTSIDE_UNDO: &str = "outside-undo";
 
@@ -52,16 +53,22 @@ impl StrokeStorage {
         Ok(())
     }
 
-    pub fn move_by<'a>(
-        &self,
-        ids: impl Iterator<Item = &'a String>,
-        by: Position,
-    ) -> Result<(), StorageError> {
-        for id in ids {
-            let Position { x, y } = self.offset(id).moved(by);
-            let bytes = [x.to_le_bytes(), y.to_le_bytes()].concat();
-            self.offset_map().insert(id, bytes)?;
+    pub fn move_by(&self, id: &str, by: Position) -> Result<(), StorageError> {
+        let Position { x, y } = self.offset(id).moved(by);
+        let bytes = [x.to_le_bytes(), y.to_le_bytes()].concat();
+        self.offset_map().insert(id, bytes)?;
+        Ok(())
+    }
+
+    pub fn anchor(&self, id: &str) -> Option<Anchor> {
+        match self.anchor_map().get(id)? {
+            ValueOrContainer::Value(LoroValue::Binary(bytes)) => Anchor::from_bytes(&bytes),
+            _ => None,
         }
+    }
+
+    pub fn set_anchor(&self, id: &str, anchor: &Anchor) -> Result<(), StorageError> {
+        self.anchor_map().insert(id, anchor.to_bytes())?;
         Ok(())
     }
 
@@ -93,6 +100,10 @@ impl StrokeStorage {
 
     fn offset_map(&self) -> LoroMap {
         self.saved.document.get_map("offsets")
+    }
+
+    fn anchor_map(&self) -> LoroMap {
+        self.saved.document.get_map("anchors")
     }
 
     fn stroke_map(&self) -> LoroMap {
