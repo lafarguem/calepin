@@ -26,26 +26,51 @@ pub struct ExportedFile {
 pub fn exported_files(database: &Database, tree: &Tree) -> Result<Vec<ExportedFile>, StorageError> {
     let pages = pages_with_file_names(tree);
     let mut files = Vec::new();
-    for (page, name) in &pages {
-        let (text, strokes) = contents(database, page)?;
-        let mut text = with_links_to_files(text, tree, &pages);
-        let path = format!("{}{name}", folder_path(tree, page));
-        if let Some(picture) = svg(&strokes) {
-            if !text.is_empty() {
-                text.push_str("\n\n");
-            }
-            text.push_str(&["![Drawing](<", name, ".svg>)\n"].concat());
+    for (page, _) in &pages {
+        let folder = folder_path(tree, page);
+        for file in files_of_page(database, tree, &pages, &page.id)? {
             files.push(ExportedFile {
-                path: format!("{path}.svg"),
-                contents: picture,
+                path: folder.clone() + &file.path,
+                ..file
             });
         }
-        files.push(ExportedFile {
-            path: format!("{path}.md"),
-            contents: text,
-        });
     }
     Ok(files)
+}
+
+pub fn shared_files(
+    database: &Database,
+    tree: &Tree,
+    page_id: &str,
+) -> Result<Vec<ExportedFile>, StorageError> {
+    files_of_page(database, tree, &pages_with_file_names(tree), page_id)
+}
+
+fn files_of_page(
+    database: &Database,
+    tree: &Tree,
+    pages: &[(&Entry, String)],
+    page_id: &str,
+) -> Result<Vec<ExportedFile>, StorageError> {
+    let found = pages.iter().find(|(page, _)| page.id == page_id);
+    let (page, name) = found.ok_or(StorageError::Page)?;
+    let (text, strokes) = contents(database, page)?;
+    let mut text = with_links_to_files(text, tree, pages);
+    let picture = svg(&strokes).map(|contents| ExportedFile {
+        path: format!("{name}.svg"),
+        contents,
+    });
+    if picture.is_some() {
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(&["![Drawing](<", name, ".svg>)\n"].concat());
+    }
+    let page = ExportedFile {
+        path: format!("{name}.md"),
+        contents: text,
+    };
+    Ok(std::iter::once(page).chain(picture).collect())
 }
 
 fn contents(database: &Database, page: &Entry) -> Result<(String, Vec<Stroke>), StorageError> {

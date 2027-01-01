@@ -146,6 +146,7 @@ private struct ItemMenu: View {
       Button("Rename…") { state.naming = .rename(item) }
       if item.kind != .folder {
         Button("History…") { state.showHistory(of: item) }
+        Button("Share…") { state.share(item) }
       }
       let destinations = state.destinations(for: item)
       Menu("Move to") {

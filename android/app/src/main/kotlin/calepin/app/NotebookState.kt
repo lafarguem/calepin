@@ -19,6 +19,7 @@ import calepin.core.Polyline
 import calepin.core.Row
 import calepin.core.StorageException
 import calepin.core.SyncException
+import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.OutputStream
@@ -122,19 +123,34 @@ class NotebookState(val notebook: Notebook) {
         }
     }
 
-    fun export(openZip: () -> OutputStream?, showDone: () -> Unit) {
+    fun export(openZip: () -> OutputStream?, showDone: () -> Unit) = writeInBackground(
+        write = {
+            val files = notebook.exportedFiles()
+            ZipOutputStream(openZip() ?: throw FileNotFoundException()).use { zip ->
+                for (file in files) {
+                    zip.putNextEntry(ZipEntry(file.path))
+                    zip.write(file.contents.toByteArray())
+                }
+            }
+        },
+        use = { showDone() },
+    )
+
+    fun share(page: Item, folder: File, send: (List<File>) -> Unit) = writeInBackground(
+        write = {
+            folder.deleteRecursively()
+            folder.mkdirs()
+            notebook.sharedFiles(page.id).map { file ->
+                File(folder, file.path).apply { writeText(file.contents) }
+            }
+        },
+        use = send,
+    )
+
+    private fun <Written> writeInBackground(write: () -> Written, use: (Written) -> Unit) {
         scope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    val files = notebook.exportedFiles()
-                    ZipOutputStream(openZip() ?: throw FileNotFoundException()).use { zip ->
-                        for (file in files) {
-                            zip.putNextEntry(ZipEntry(file.path))
-                            zip.write(file.contents.toByteArray())
-                        }
-                    }
-                }
-                showDone()
+                use(withContext(Dispatchers.IO) { write() })
             } catch (caught: StorageException) {
                 failure = caught
             } catch (caught: IOException) {

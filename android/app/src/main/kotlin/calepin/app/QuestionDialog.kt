@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import calepin.core.Item
@@ -53,6 +54,7 @@ fun QuestionDialog(
     export: () -> Unit,
     close: () -> Unit,
 ) {
+    val context = LocalContext.current
     when (question) {
         is Question.Create -> ActionSheet(close) {
             createActions(folderId = null, ask) +
@@ -82,7 +84,9 @@ fun QuestionDialog(
             save = { state.rename(question.item, it) },
             close = close,
         )
-        is Question.Actions -> ActionSheet(close) { actions(question.row, state, ask) }
+        is Question.Actions -> ActionSheet(close) {
+            actions(question.row, state, ask, share = { share(question.row.item, state, context) })
+        }
         is Question.MoveTo -> ActionSheet(close) {
             state.destinations(question.item).map { destination ->
                 Action(destination.path) { state.move(question.item, destination) }
@@ -113,7 +117,12 @@ private fun createActions(folderId: String?, ask: (Question) -> Unit): List<Acti
         "New folder" to ItemKind.FOLDER,
     ).map { (label, kind) -> Action(label) { ask(Question.NewItem(label, kind, folderId)) } }
 
-private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): List<Action> {
+private fun actions(
+    row: Row,
+    state: NotebookState,
+    ask: (Question) -> Unit,
+    share: () -> Unit,
+): List<Action> {
     val item = row.item
     val delete = {
         val text = row.deletionQuestion
@@ -132,6 +141,7 @@ private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): Li
         add(Action("Rename") { ask(Question.NewName(item)) })
         if (item.kind != ItemKind.FOLDER) {
             add(Action("History") { state.showHistory(item) })
+            add(Action("Share", share))
         }
         if (state.destinations(item).isNotEmpty()) {
             add(Action("Move to…") { ask(Question.MoveTo(item)) })
