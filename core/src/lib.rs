@@ -31,6 +31,7 @@ pub use pen::Sample;
 pub use search::{Search, SearchResult};
 pub use sketch::{FormerSketch, TextWithFormerSketches};
 pub use storage::StorageError;
+pub use stroke::eraser_radius;
 pub use text_position::first_line_after_edit_utf16;
 pub use viewport::{Viewport, viewport_identity, viewport_to_board, viewport_transformed};
 

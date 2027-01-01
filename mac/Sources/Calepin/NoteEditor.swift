@@ -155,10 +155,14 @@ final class NoteTextView: NSTextView {
   }
 
   override func mouseMoved(with event: NSEvent) {
-    if ink.isDrawable {
-      NSCursor.crosshair.set()
-    } else {
+    if !ink.isDrawable {
       super.mouseMoved(with: event)
+    }
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    if !ink.isDrawable {
+      super.cursorUpdate(with: event)
     }
   }
 

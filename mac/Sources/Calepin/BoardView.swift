@@ -13,7 +13,6 @@ final class BoardView: NSView {
   var isDrawable = true {
     didSet {
       clearSelection()
-      window?.invalidateCursorRects(for: self)
     }
   }
   var topLeft = CGPoint.zero {
@@ -65,9 +64,30 @@ final class BoardView: NSView {
     isDrawable ? super.hitTest(point) : nil
   }
 
-  override func resetCursorRects() {
-    if isDrawable {
-      addCursorRect(bounds, cursor: isOverText ? .crosshair : .arrow)
+  override func updateTrackingAreas() {
+    super.updateTrackingAreas()
+    trackingAreas.forEach(removeTrackingArea)
+    addTrackingArea(
+      NSTrackingArea(
+        rect: .zero, options: [.mouseMoved, .cursorUpdate, .activeInKeyWindow, .inVisibleRect],
+        owner: self))
+  }
+
+  override func cursorUpdate(with event: NSEvent) {
+    showPointer(event)
+  }
+
+  override func mouseMoved(with event: NSEvent) {
+    showPointer(event)
+  }
+
+  private func showPointer(_ event: NSEvent) {
+    guard isDrawable else { return }
+    if tool == .select && board.canGrabSelection(position: sample(event).position) {
+      NSCursor.openHand.set()
+    } else {
+      let zoom = CGFloat(viewport.scale)
+      NSCursor.pointer(for: tool, zoom: zoom, appearance: effectiveAppearance).set()
     }
   }
 
@@ -105,6 +125,9 @@ final class BoardView: NSView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    if tool == .select && board.canGrabSelection(position: sample(event).position) {
+      NSCursor.closedHand.set()
+    }
     show(board.touchDown(tool: tool, sample: sample(event)))
   }
 
@@ -116,6 +139,7 @@ final class BoardView: NSView {
     alertOnFailure(board.touchUp)
     livePath = CGMutablePath()
     show([])
+    showPointer(event)
     onChange()
   }
 
