@@ -11,10 +11,13 @@ struct NotebookView: View {
       ZStack {
         if let history = state.history {
           VersionList(state: state, history: history)
+            .transition(.move(edge: .trailing))
         } else {
           Sidebar(state: state)
+            .transition(.move(edge: .leading))
         }
       }
+      .clipped()
       .animation(.gentle, value: state.history == nil)
       ZStack {
         if let history = state.history {

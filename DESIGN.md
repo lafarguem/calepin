@@ -18,7 +18,7 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 
 - Whatever appears, moves or goes does so in about a quarter of a second, without bouncing. Reduced motion in the system settings turns this off.
 - Android: opening a page slides it in slightly from the right while it fades in, and back does the reverse. A dropped row glides from under the finger to its place.
-- Mac: pages fade into each other. Dialogs and panels fade in and grow very slightly.
+- Mac: pages fade into each other. The history list slides in from the right as the sidebar leaves to the left, and Done does the reverse. Dialogs and panels fade in and grow very slightly.
 - On both, rows glide to their new places when a folder opens or a page is added, moved or deleted.
 - Typing, search results and ink are always instant.
 
