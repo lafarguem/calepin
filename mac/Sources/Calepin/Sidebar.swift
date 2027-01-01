@@ -144,6 +144,9 @@ private struct ItemMenu: View {
         Divider()
       }
       Button("Rename…") { state.naming = .rename(item) }
+      if item.kind != .folder {
+        Button("History…") { state.showHistory(of: item) }
+      }
       let destinations = state.destinations(for: item)
       Menu("Move to") {
         ForEach(destinations, id: \.path) { destination in

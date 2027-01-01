@@ -1,5 +1,6 @@
 mod board;
 mod geometry;
+mod history;
 mod index;
 mod item_list;
 mod line_drawing;
@@ -22,6 +23,7 @@ mod viewport;
 
 pub use board::{Board, StrokePlacement, Tool};
 pub use geometry::{Outline, Position};
+pub use history::PageVersion;
 pub use index::ItemKind;
 pub use item_list::{Destination, Item, ListDirection, Row, RowLists};
 pub use line_drawing::{ControlIcon, Polyline, icon_lines_on_24_unit_grid};

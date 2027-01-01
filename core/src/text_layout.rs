@@ -157,6 +157,12 @@ impl LaidOutText {
 }
 
 impl Anchor {
+    pub fn on_same_character(self, from: &LoroDoc, to: &LoroDoc) -> Option<Self> {
+        let index = from.get_cursor_pos(&self.character).ok()?.current.pos;
+        let character = text(to).get_cursor(index, Side::Middle)?;
+        Some(Self { character, ..self })
+    }
+
     pub fn to_bytes(&self) -> Vec<u8> {
         let edge = u8::from(self.edge == Edge::Bottom);
         let mut bytes = vec![edge];

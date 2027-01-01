@@ -59,7 +59,7 @@ private val NOTE_MARGIN = 22.dp
 private val PEN_BAR_SPACE = 76.dp
 
 @Composable
-fun NoteScreen(name: String, note: Note, state: NotebookState) {
+fun NoteScreen(name: String, note: Note, state: NotebookState, isReadOnly: Boolean = false) {
     val colours = LocalColours.current
     val textStyle = MaterialTheme.typography.bodyLarge.copy(
         color = colours.ink,
@@ -129,6 +129,7 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
                     )
                     BasicTextField(
                         state = field,
+                        readOnly = isReadOnly,
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(min = maxOf(screenHeight, ink.bottom + screenHeight / 2))
@@ -151,15 +152,17 @@ fun NoteScreen(name: String, note: Note, state: NotebookState) {
                 }
                 BoardCanvas(ink, Modifier.matchParentSize().then(if (isPenOn) drawing else Modifier))
             }
-            PenBar(
-                ink,
-                isPenOn,
-                turn = { on ->
-                    isPenOn = on
-                    if (on) focus.clearFocus() else ink.clearSelection()
-                },
-                Modifier.align(Alignment.BottomEnd).padding(4.dp),
-            )
+            if (!isReadOnly) {
+                PenBar(
+                    ink,
+                    isPenOn,
+                    turn = { on ->
+                        isPenOn = on
+                        if (on) focus.clearFocus() else ink.clearSelection()
+                    },
+                    Modifier.align(Alignment.BottomEnd).padding(4.dp),
+                )
+            }
         }
         LinkSuggestions(field, state)
     }

@@ -49,6 +49,13 @@ A floating panel on the page colour, over a dimmed window. The main button is pa
 - Once sync is on, the Mac shows a code to scan on the phone, and both show the recovery key. The code is always black on white so that cameras can read it.
 - Changes from the other device appear in place, without moving the caret. Being offline shows nothing: changes wait and are sent later.
 
+## History
+
+- A page's context menu on the Mac, or its sheet on Android, has "History". On the Mac it is also in the File menu.
+- It lists when the page was edited, newest first from the top on the Mac and from the bottom on Android. Edits within ten minutes are one version. Edits from before times were saved are together under "Earlier".
+- Mac: the list takes the place of the sidebar and the chosen version shows in the page area. Android: tapping a time opens that version, and back returns to the list.
+- Old versions can be read but not changed. "Restore" is page on ink, at the bottom. Restoring is itself an edit, so it can be undone from the history.
+
 ## Links in notes
 
 The symbols stay visible in all of them.

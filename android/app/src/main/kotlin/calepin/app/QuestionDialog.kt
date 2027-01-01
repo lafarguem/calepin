@@ -125,6 +125,9 @@ private fun actions(row: Row, state: NotebookState, ask: (Question) -> Unit): Li
             addAll(createActions(item.id, ask))
         }
         add(Action("Rename") { ask(Question.NewName(item)) })
+        if (item.kind != ItemKind.FOLDER) {
+            add(Action("History") { state.showHistory(item) })
+        }
         if (state.destinations(item).isNotEmpty()) {
             add(Action("Move to…") { ask(Question.MoveTo(item)) })
         }

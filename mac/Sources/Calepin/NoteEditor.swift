@@ -7,16 +7,19 @@ struct NotePage: View {
   let name: String
   let note: Note
   let ink: BoardView
+  var isEditable = true
   @State private var panels = NotePanels()
 
   var body: some View {
-    NoteEditor(state: state, name: name, note: note, ink: ink, panels: panels)
-      .overlay {
-        if let search = panels.linkSearch, !search.found.isEmpty {
-          LinkSuggestionsPanel(
-            search: search, draftFrame: panels.draftFrame, choose: panels.chooseLink)
-        }
+    NoteEditor(
+      state: state, name: name, note: note, ink: ink, isEditable: isEditable, panels: panels
+    )
+    .overlay {
+      if let search = panels.linkSearch, !search.found.isEmpty {
+        LinkSuggestionsPanel(
+          search: search, draftFrame: panels.draftFrame, choose: panels.chooseLink)
       }
+    }
   }
 }
 
@@ -25,6 +28,7 @@ private struct NoteEditor: NSViewRepresentable {
   let name: String
   let note: Note
   let ink: BoardView
+  let isEditable: Bool
   let panels: NotePanels
 
   func makeCoordinator() -> NoteController {
@@ -33,7 +37,7 @@ private struct NoteEditor: NSViewRepresentable {
 
   func makeNSView(context: Context) -> NSScrollView {
     let scrollView = NSScrollView()
-    scrollView.documentView = context.coordinator.makeTextView(ink: ink)
+    scrollView.documentView = context.coordinator.makeTextView(ink: ink, isEditable: isEditable)
     scrollView.hasVerticalScroller = true
     scrollView.automaticallyAdjustsContentInsets = false
     scrollView.backgroundColor = .page
@@ -252,7 +256,7 @@ final class NoteController: NSObject, NSTextViewDelegate {
     self.panels = panels
   }
 
-  func makeTextView(ink: BoardView) -> NoteTextView {
+  func makeTextView(ink: BoardView, isEditable: Bool) -> NoteTextView {
     let lineHeight =
       NSLayoutManager().defaultLineHeight(for: plainFont) + paragraphStyle.lineSpacing
     var saved = TextWithFormerSketches(text: note.text(), sketches: [])
@@ -265,6 +269,8 @@ final class NoteController: NSObject, NSTextViewDelegate {
     }
     textView.layOutInk()
     textView.delegate = self
+    textView.isEditable = isEditable
+    guard isEditable else { return textView }
     state.showReceivedNote = { [weak self, weak textView] in
       if let self, let textView {
         showReceivedChanges(in: textView, ink: ink)

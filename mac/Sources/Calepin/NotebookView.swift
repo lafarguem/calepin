@@ -8,11 +8,19 @@ struct NotebookView: View {
 
   var body: some View {
     HStack(spacing: 0) {
-      Sidebar(state: state)
-      openedPage
-        .id(state.openedPage?.id)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .page))
+      if let history = state.history {
+        VersionList(state: state, history: history)
+        PastPage(state: state, history: history)
+          .id(history.openedPage.id)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(nsColor: .page))
+      } else {
+        Sidebar(state: state)
+        openedPage
+          .id(state.openedPage?.id)
+          .frame(maxWidth: .infinity, maxHeight: .infinity)
+          .background(Color(nsColor: .page))
+      }
     }
     .overlay {
       if let naming = state.naming {
@@ -135,7 +143,7 @@ private struct PenSwitch: View {
   }
 }
 
-private struct BoardCanvas: NSViewRepresentable {
+struct BoardCanvas: NSViewRepresentable {
   let boardView: BoardView
   let tool: Tool
 

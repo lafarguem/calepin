@@ -20,10 +20,10 @@ struct Dialog<Content: View>: View {
         HStack(spacing: 8) {
           Spacer()
           if let cancel {
-            button("Cancel", text: .ink, background: .selected, action: cancel)
+            CapsuleButton(label: "Cancel", text: .ink, background: .selected, action: cancel)
               .keyboardShortcut(.cancelAction)
           }
-          button(confirmLabel, text: .page, background: .ink, action: confirm)
+          CapsuleButton(label: confirmLabel, text: .page, background: .ink, action: confirm)
             .disabled(!isConfirmEnabled)
             .opacity(isConfirmEnabled ? 1 : 0.4)
         }
@@ -33,10 +33,15 @@ struct Dialog<Content: View>: View {
       .floating(in: RoundedRectangle(cornerRadius: 14))
     }
   }
+}
 
-  private func button(
-    _ label: String, text: NSColor, background: NSColor, action: @escaping () -> Void
-  ) -> some View {
+struct CapsuleButton: View {
+  let label: String
+  let text: NSColor
+  let background: NSColor
+  let action: () -> Void
+
+  var body: some View {
     Button(action: action) {
       Text(label)
         .font(.instrumentSans(size: 13, weight: .semibold))

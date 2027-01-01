@@ -27,6 +27,8 @@ struct CalepinApp: App {
           Button("New Folder…") { state.naming = .create(.folder, inFolder: nil) }
             .keyboardShortcut("n", modifiers: [.command, .option])
           Divider()
+          Button("Page History…") { state.selectedPage.map(state.showHistory) }
+            .disabled(state.selectedPage == nil)
           Button("Sync with Another Device…") { state.isSyncShown = true }
         }
         CommandGroup(after: .textEditing) {

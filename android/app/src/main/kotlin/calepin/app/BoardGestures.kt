@@ -4,6 +4,7 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.input.pointer.AwaitPointerEventScope
@@ -31,6 +32,11 @@ suspend fun PointerInputScope.detectBoardGestures(
         navigateUntilRelease(navigate, state::undo, secondFinger.uptimeMillis)
     }
 }
+
+suspend fun PointerInputScope.detectNavigation(navigate: Navigate) =
+    detectTransformGestures { centroid, pan, zoom, _ ->
+        navigate(toPosition(centroid - pan), toPosition(centroid), zoom)
+    }
 
 private suspend fun AwaitPointerEventScope.drawUntilSecondFinger(
     state: BoardState,
