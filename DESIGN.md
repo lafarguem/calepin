@@ -34,7 +34,7 @@ Quiet, almost invisible. The owner chose everything here; ask before changing or
 - No icons and no dividers.
 - Page names are unique, so links are never ambiguous: a second "Plan" becomes "Plan 2".
 - Mac: "+ Note" and "+ Whiteboard" sit at the bottom, and folders are made from the File menu.
-- Android: one round "+" sits at the bottom right, beside the search field. It opens a sheet to choose a note, a whiteboard, a folder or sync.
+- Android: one round "+" sits at the bottom right, beside the search field. It opens a sheet to choose a note, a whiteboard, a folder, sync or export.
 - Folder: its name in bold, with its page count in faint on the right. It opens in place, with its contents just below it, indented by 20 on Android and 14 on the Mac. Folders can hold folders and come before pages.
 - "Recently deleted", in faint, ends the list when it holds something, and opens in place like a folder.
 - Actions on a row are in its context menu on the Mac, and in a sheet at the bottom after a long press on Android.
@@ -63,6 +63,12 @@ A floating panel on the page colour, over a dimmed window. The main button is pa
 - It lists when the page was edited, newest first from the top on the Mac and from the bottom on Android. Edits within ten minutes are one version. Edits from before times were saved are together under "Earlier".
 - Mac: the list takes the place of the sidebar and the chosen version shows in the page area. Android: tapping a time opens that version, and back returns to the list.
 - Old versions can be read but not changed. "Restore" is page on ink, at the bottom. Restoring is itself an edit, so it can be undone from the history.
+
+## Export
+
+- Mac: File, then "Export as Markdown…". It saves a folder with the day's date and shows it in Finder. Android: "+", then "Export as Markdown". It saves a zip with the day's date.
+- Every page becomes a Markdown file, in the same folders. Drawings are pictures beside it, black on white, shown at the end of the page. Recently deleted pages are left out.
+- Links keep working in apps that follow `[[name]]`. A name that cannot be a file name is changed, and the links to it with it.
 
 ## Links in notes
 

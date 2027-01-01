@@ -4,6 +4,7 @@ use parking_lot::Mutex;
 use rusqlite::params;
 
 use crate::board::Board;
+use crate::export::{ExportedFile, exported_files};
 use crate::history::{PageHistory, PageVersion};
 use crate::index::{Entry, Index, ItemKind, Tree};
 use crate::item_list::{Destination, Item, ListDirection, RowBuilder, RowLists, destinations};
@@ -167,6 +168,11 @@ impl Notebook {
             })
             .collect::<Result<Vec<_>, StorageError>>()?;
         Ok(Search::new(pages))
+    }
+
+    pub fn exported_files(&self) -> Result<Vec<ExportedFile>, StorageError> {
+        let tree = self.index.lock().tree()?;
+        exported_files(&self.database, &tree)
     }
 
     pub fn versions_newest_first(&self, id: &str) -> Result<Vec<PageVersion>, StorageError> {
@@ -780,6 +786,13 @@ mod tests {
         sketch.touch_move(at(90.0, 45.0));
         sketch.touch_up().unwrap();
 
+        let exported = notebook.exported_files().unwrap();
+        assert!(exported[0].contents.contains("<path"));
+        assert_eq!(
+            exported[1].contents,
+            "🥚\n\n\nOak\n\n![Drawing](<Shelves.svg>)\n"
+        );
+
         let converted = note.text_with_empty_lines_for_sketches(20.0).unwrap();
         assert_eq!(converted.text, "🥚\n\n\n\nOak");
         assert_eq!(converted.sketches.len(), 1);
@@ -974,6 +987,73 @@ mod tests {
         assert_eq!(starts(&ink), beside_each_line);
         let texts = texts_newest_first(&notebook, &page.id);
         assert_eq!(texts, [trees, "elm", trees, trees, "undated"]);
+    }
+
+    #[test]
+    fn exporting_keeps_folders_text_links_and_drawings() {
+        let (_folder, notebook, page, note) = with_note();
+        notebook.rename_item(&page.id, "Trees").unwrap();
+        let house = create(&notebook, ItemKind::Folder, "House: old", None);
+        let plan = create(&notebook, ItemKind::Whiteboard, "Plan #1", Some(&house));
+        let old = create(&notebook, ItemKind::Note, "Old", None);
+        notebook.move_to_recently_deleted(&old.id).unwrap();
+        create(&notebook, ItemKind::Note, "trees", None);
+        note.set_text("# Oak\n\nSee [[Plan #1]]").unwrap();
+        let ink = note.open_ink().unwrap();
+        lay_out(&ink, &note, 100, 600.0);
+        draw(&ink, (10.0, 5.0), (40.0, 5.0));
+        let board = notebook.open_whiteboard(&plan.id).unwrap();
+        draw(&board, (-50.0, -50.0), (50.0, 50.0));
+
+        let files = notebook.exported_files().unwrap();
+        let contents = |path: &str| {
+            let file = files.iter().find(|file| file.path == path);
+            file.map(|file| file.contents.as_str()).unwrap()
+        };
+        assert_eq!(files.len(), 5);
+        assert_eq!(
+            contents("Trees.md"),
+            "# Oak\n\nSee [[Plan -1]]\n\n![Drawing](<Trees.svg>)\n"
+        );
+        assert_eq!(
+            contents("House- old/Plan -1.md"),
+            "![Drawing](<Plan -1.svg>)\n"
+        );
+        assert_eq!(contents("trees 2.md"), "");
+        let line: Vec<&str> = contents("Trees.svg")
+            .lines()
+            .filter(|line| line.starts_with("<path"))
+            .collect();
+        assert_eq!(
+            line,
+            [
+                r#"<path stroke-width="2.8" d="M12.0 12.0Q12.0 12.0 27.0 12.0"/>"#,
+                r#"<path stroke-width="2.6" d="M27.0 12.0Q42.0 12.0 42.0 12.0"/>"#,
+            ]
+        );
+        assert!(contents("House- old/Plan -1.svg").contains("viewBox=\"0 0 124.0 124.0\""));
+    }
+
+    #[test]
+    fn restoring_a_version_keeps_what_the_other_device_adds_meanwhile() {
+        let devices = Devices::new();
+        let (mac, phone) = (&devices.mac, &devices.phone);
+        let page = create(mac, ItemKind::Note, "Trees", None);
+        write_at(mac, &page.id, 100, "oak\npine");
+        write_at(mac, &page.id, 200, "elm\npine");
+        devices.link();
+        let versions = mac.versions_newest_first(&page.id).unwrap();
+        assert_eq!(phone.versions_newest_first(&page.id).unwrap(), versions);
+
+        mac.restore_version(&page.id, versions.get(1).unwrap())
+            .unwrap();
+        let on_phone = phone.open_note(&page.id).unwrap();
+        on_phone.set_text("elm\npine\nash").unwrap();
+        devices.sync();
+        for notebook in [mac, phone] {
+            let note = notebook.open_note(&page.id).unwrap();
+            assert_eq!(note.text(), "oak\npine\nash");
+        }
     }
 
     #[test]

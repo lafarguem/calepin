@@ -115,6 +115,37 @@ final class NotebookState {
     }
   }
 
+  func askWhereToExport() {
+    let today = Date.now.formatted(.iso8601.year().month().day())
+    let panel = NSSavePanel()
+    panel.nameFieldStringValue = "Calepin \(today)"
+    panel.prompt = "Export"
+    if panel.runModal() == .OK, let folder = panel.url {
+      Task { await export(to: folder) }
+    }
+  }
+
+  func export(to folder: URL) async {
+    do {
+      try await inBackground { notebook in
+        let files = try notebook.exportedFiles()
+        if FileManager.default.fileExists(atPath: folder.path) {
+          try FileManager.default.trashItem(at: folder, resultingItemURL: nil)
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        for file in files {
+          let url = folder.appending(path: file.path)
+          try FileManager.default.createDirectory(
+            at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+          try Data(file.contents.utf8).write(to: url)
+        }
+      }
+      NSWorkspace.shared.activateFileViewerSelecting([folder])
+    } catch {
+      NSAlert(error: error).runModal()
+    }
+  }
+
   private func keepSyncing() {
     guard recoveryKey != nil else { return }
     Task {

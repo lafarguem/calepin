@@ -244,7 +244,10 @@ impl Tree {
         names.join(" / ")
     }
 
-    fn with_enclosing_folders<'a>(&'a self, entry: &'a Entry) -> impl Iterator<Item = &'a Entry> {
+    pub fn with_enclosing_folders<'a>(
+        &'a self,
+        entry: &'a Entry,
+    ) -> impl Iterator<Item = &'a Entry> {
         successors(Some(entry), |entry| self.folder(entry))
     }
 }

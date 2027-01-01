@@ -79,12 +79,16 @@ impl Board {
 
     pub fn adopt_strokes(&self, other: &Self, by: Position) -> Result<(), StorageError> {
         let mut state = self.state.lock();
-        for mut stroke in other.state.lock().storage.strokes()?.into_values() {
+        for mut stroke in other.saved_strokes()? {
             stroke.move_by(by);
             let id = state.storage.add(&stroke)?;
             state.strokes.insert(id, stroke);
         }
         state.storage.save_outside_undo()
+    }
+
+    pub fn saved_strokes(&self) -> Result<Vec<Stroke>, StorageError> {
+        Ok(self.state.lock().storage.strokes()?.into_values().collect())
     }
 }
 

@@ -30,6 +30,7 @@ struct CalepinApp: App {
           Button("Page History…") { state.selectedPage.map(state.showHistory) }
             .disabled(state.selectedPage == nil)
           Button("Sync with Another Device…") { state.isSyncShown = true }
+          Button("Export as Markdown…", action: state.askWhereToExport)
         }
         CommandGroup(after: .textEditing) {
           Button("Search…", action: state.startSearch)

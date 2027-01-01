@@ -19,6 +19,11 @@ import calepin.core.Polyline
 import calepin.core.Row
 import calepin.core.StorageException
 import calepin.core.SyncException
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.OutputStream
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -112,6 +117,27 @@ class NotebookState(val notebook: Notebook) {
                 withContext(Dispatchers.IO) { link() }
                 recoveryKey = notebook.recoveryKey()
             } catch (caught: SyncException) {
+                failure = caught
+            }
+        }
+    }
+
+    fun export(openZip: () -> OutputStream?, showDone: () -> Unit) {
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val files = notebook.exportedFiles()
+                    ZipOutputStream(openZip() ?: throw FileNotFoundException()).use { zip ->
+                        for (file in files) {
+                            zip.putNextEntry(ZipEntry(file.path))
+                            zip.write(file.contents.toByteArray())
+                        }
+                    }
+                }
+                showDone()
+            } catch (caught: StorageException) {
+                failure = caught
+            } catch (caught: IOException) {
                 failure = caught
             }
         }
