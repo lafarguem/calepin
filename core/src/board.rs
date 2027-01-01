@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::mem;
 
 use parking_lot::Mutex;
@@ -8,16 +9,22 @@ use crate::pen::{MAX_RADIUS, Pen, Sample};
 use crate::storage::{Database, StorageError};
 use crate::stroke::{Bounds, Stroke, Strokes};
 use crate::stroke_storage::StrokeStorage;
-use crate::viewport::{Viewport, viewport_identity};
+
+const SELECTION_MARGIN: f32 = 12.0;
+const TAP_RADIUS: f32 = 6.0;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, uniffi::Enum)]
 pub enum Tool {
     Pen,
     Eraser,
+    Select,
 }
 
-const MIN_SKETCH_HEIGHT: f32 = 140.0;
-const SPACE_BELOW_SKETCH: f32 = 50.0;
+#[derive(Clone, Debug, PartialEq, uniffi::Record)]
+pub struct StrokePlacement {
+    pub id: String,
+    pub position: Position,
+}
 
 #[derive(uniffi::Object)]
 pub struct Board {
@@ -28,11 +35,14 @@ struct State {
     storage: StrokeStorage,
     strokes: Strokes,
     gesture: Option<Gesture>,
+    selected_ids: BTreeSet<String>,
 }
 
 enum Gesture {
     Drawing { pen: Pen, stroke: Stroke },
     Erasing { erased: Strokes, position: Position },
+    Looping { line: Vec<Position> },
+    Moving { start: Position, position: Position },
 }
 
 impl Board {
@@ -42,10 +52,21 @@ impl Board {
             strokes: storage.strokes()?,
             storage,
             gesture: None,
+            selected_ids: BTreeSet::new(),
         };
         Ok(Self {
             state: Mutex::new(state),
         })
+    }
+
+    pub fn adopt_strokes(&self, other: &Self, by: Position) -> Result<(), StorageError> {
+        let mut state = self.state.lock();
+        for mut stroke in other.state.lock().storage.strokes()?.into_values() {
+            stroke.move_by(by);
+            let id = state.storage.add(&stroke)?;
+            state.strokes.insert(id, stroke);
+        }
+        state.storage.save_outside_undo()
     }
 }
 
@@ -79,48 +100,62 @@ impl Board {
         picture(self.state.lock().strokes.values(), width, height)
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.state.lock().strokes.is_empty()
+    pub fn bottom(&self) -> f32 {
+        Bounds::around(self.state.lock().strokes.values()).map_or(0.0, |drawn| drawn.max.y)
     }
 
-    pub fn sketch_viewport(&self, width: f32) -> Viewport {
-        let drawn = Bounds::around(self.state.lock().strokes.values());
-        let mut viewport = viewport_identity();
-        if let Some(Bounds { max, .. }) = drawn {
-            viewport.scale = (width / (max.x + MAX_RADIUS)).min(1.0);
+    pub fn move_ink_below(&self, y: f32, by: f32) -> Result<(), StorageError> {
+        self.state.lock().move_ink_below(y, by)
+    }
+
+    pub fn clear_selection(&self) {
+        self.state.lock().selected_ids.clear();
+    }
+
+    pub fn selection_line(&self) -> Vec<Position> {
+        let state = self.state.lock();
+        match &state.gesture {
+            Some(Gesture::Looping { line }) => line.clone(),
+            _ => state
+                .selection_bounds()
+                .map_or_else(Vec::new, Bounds::closed_line),
         }
-        viewport
     }
 
-    pub fn sketch_height(&self, viewport: Viewport, min_height: f32) -> f32 {
+    pub fn stroke_placements(&self) -> Vec<StrokePlacement> {
         let state = self.state.lock();
-        let being_drawn = match &state.gesture {
-            Some(Gesture::Drawing { stroke, .. }) => Some(stroke),
-            Some(Gesture::Erasing { .. }) | None => None,
-        };
-        let drawn = Bounds::around(state.strokes.values().chain(being_drawn));
-        let needed = drawn.map_or(0.0, |drawn| {
-            drawn.max.y * viewport.scale + SPACE_BELOW_SKETCH
+        let placed = state.strokes.iter().map(|(id, stroke)| StrokePlacement {
+            id: id.clone(),
+            position: stroke.first_sample.position,
         });
-        needed.max(MIN_SKETCH_HEIGHT).max(min_height)
+        placed.collect()
     }
 
-    pub fn stroke_ids(&self) -> Vec<String> {
-        self.state.lock().strokes.keys().cloned().collect()
-    }
-
-    pub fn stroke_outlines(&self, id: &str) -> Vec<Outline> {
+    pub fn stroke_outlines_from_its_start(&self, id: &str) -> Vec<Outline> {
         let state = self.state.lock();
-        state
-            .strokes
-            .get(id)
-            .map_or_else(Vec::new, Stroke::outlines)
+        let Some(stroke) = state.strokes.get(id) else {
+            return Vec::new();
+        };
+        let start = stroke.first_sample.position;
+        let mut outlines = stroke.outlines();
+        for vertex in outlines.iter_mut().flat_map(|o| &mut o.vertices) {
+            *vertex = vertex.offset_from(start);
+        }
+        outlines
     }
 }
 
 impl State {
     fn touch_down(&mut self, tool: Tool, sample: Sample) -> Vec<Outline> {
         self.touch_cancel();
+        let position = sample.position;
+        let is_grabbing = tool == Tool::Select
+            && self
+                .selection_bounds()
+                .is_some_and(|bounds| bounds.expanded(SELECTION_MARGIN).contains(position));
+        if !is_grabbing {
+            self.selected_ids.clear();
+        }
         match tool {
             Tool::Pen => {
                 let (pen, outline) = Pen::press(sample);
@@ -134,9 +169,22 @@ impl State {
             Tool::Eraser => {
                 self.gesture = Some(Gesture::Erasing {
                     erased: Strokes::new(),
-                    position: sample.position,
+                    position,
                 });
                 self.touch_move(sample)
+            }
+            Tool::Select => {
+                self.gesture = Some(if is_grabbing {
+                    Gesture::Moving {
+                        start: position,
+                        position,
+                    }
+                } else {
+                    Gesture::Looping {
+                        line: vec![position],
+                    }
+                });
+                Vec::new()
             }
         }
     }
@@ -159,6 +207,16 @@ impl State {
                 );
                 Vec::new()
             }
+            Some(Gesture::Looping { line }) => {
+                line.push(sample.position);
+                Vec::new()
+            }
+            Some(Gesture::Moving { position, .. }) => {
+                let by = sample.position.offset_from(*position);
+                *position = sample.position;
+                self.move_selected(by);
+                Vec::new()
+            }
             None => Vec::new(),
         }
     }
@@ -170,15 +228,76 @@ impl State {
                 self.strokes.insert(id, stroke);
             }
             Some(Gesture::Erasing { erased, .. }) => self.storage.remove(erased.keys())?,
-            None => {}
+            Some(Gesture::Looping { line }) => self.select(&line),
+            Some(Gesture::Moving { start, position }) if position != start => {
+                let by = position.offset_from(start);
+                self.storage.move_by(self.selected_ids.iter(), by)?;
+            }
+            Some(Gesture::Moving { .. }) | None => {}
         }
         self.storage.save()
     }
 
     fn touch_cancel(&mut self) {
-        if let Some(Gesture::Erasing { mut erased, .. }) = self.gesture.take() {
-            self.strokes.append(&mut erased);
+        match self.gesture.take() {
+            Some(Gesture::Erasing { mut erased, .. }) => self.strokes.append(&mut erased),
+            Some(Gesture::Moving { start, position }) => {
+                self.move_selected(start.offset_from(position));
+            }
+            Some(Gesture::Drawing { .. } | Gesture::Looping { .. }) | None => {}
         }
+    }
+
+    fn select(&mut self, line: &[Position]) {
+        let Some(&start) = line.first() else {
+            return;
+        };
+        let is_tap = line
+            .iter()
+            .all(|position| position.distance(start) < TAP_RADIUS);
+        self.selected_ids = if is_tap {
+            let dot = Segment { start, end: start };
+            let mut newest_first = self.strokes.iter().rev();
+            let found = newest_first.find(|(_, stroke)| stroke.touches(dot));
+            found.map(|(id, _)| id.clone()).into_iter().collect()
+        } else {
+            let strokes = self.strokes.iter();
+            let inside = strokes.filter(|(_, stroke)| stroke.is_mostly_inside(line));
+            inside.map(|(id, _)| id.clone()).collect()
+        };
+    }
+
+    fn selection_bounds(&self) -> Option<Bounds> {
+        let selected = self
+            .selected_ids
+            .iter()
+            .filter_map(|id| self.strokes.get(id));
+        Bounds::around(selected).map(|bounds| bounds.expanded(SELECTION_MARGIN))
+    }
+
+    fn move_selected(&mut self, by: Position) {
+        for id in &self.selected_ids {
+            if let Some(stroke) = self.strokes.get_mut(id) {
+                stroke.move_by(by);
+            }
+        }
+    }
+
+    fn move_ink_below(&mut self, y: f32, by: f32) -> Result<(), StorageError> {
+        let by = Position { x: 0.0, y: by };
+        let mut moved_ids = Vec::new();
+        for (bounds, ids) in drawings(&self.strokes) {
+            if f32::midpoint(bounds.min.y, bounds.max.y) >= y {
+                moved_ids.extend(ids);
+            }
+        }
+        for id in &moved_ids {
+            if let Some(stroke) = self.strokes.get_mut(id) {
+                stroke.move_by(by);
+            }
+        }
+        self.storage.move_by(moved_ids.iter(), by)?;
+        self.storage.save_outside_undo()
     }
 
     fn travel(
@@ -190,6 +309,26 @@ impl State {
         self.strokes = self.storage.strokes()?;
         self.storage.save()
     }
+}
+
+fn drawings(strokes: &Strokes) -> Vec<(Bounds, Vec<String>)> {
+    let mut drawings: Vec<(Bounds, Vec<String>)> = Vec::new();
+    for (id, stroke) in strokes {
+        let Some(mut bounds) = Bounds::around(std::iter::once(stroke)) else {
+            continue;
+        };
+        let mut ids = vec![id.clone()];
+        while let Some(index) = drawings
+            .iter()
+            .position(|(other, _)| other.expanded(MAX_RADIUS * 2.0).overlaps(bounds))
+        {
+            let (other, other_ids) = drawings.swap_remove(index);
+            bounds = bounds.union(other);
+            ids.extend(other_ids);
+        }
+        drawings.push((bounds, ids));
+    }
+    drawings
 }
 
 #[cfg(test)]
@@ -235,10 +374,36 @@ mod tests {
         }
 
         fn drawing(&self) -> Vec<Vec<Outline>> {
-            let ids = self.board.stroke_ids();
-            ids.iter()
-                .map(|id| self.board.stroke_outlines(id))
+            let strokes = self.board.stroke_placements().into_iter();
+            strokes
+                .map(|stroke| {
+                    let mut outlines = self.board.stroke_outlines_from_its_start(&stroke.id);
+                    for vertex in outlines.iter_mut().flat_map(|o| &mut o.vertices) {
+                        *vertex = vertex.moved(stroke.position);
+                    }
+                    outlines
+                })
                 .collect()
+        }
+
+        fn ids(&self) -> Vec<String> {
+            let strokes = self.board.stroke_placements().into_iter();
+            strokes.map(|stroke| stroke.id).collect()
+        }
+
+        fn starts(&self) -> Vec<(f32, f32)> {
+            let strokes = self.board.stroke_placements().into_iter();
+            strokes
+                .map(|stroke| (stroke.position.x, stroke.position.y))
+                .collect()
+        }
+
+        fn select_around(&self, left: f32, right: f32) {
+            self.board.touch_down(Tool::Select, sample(left, -20.0));
+            for (x, y) in [(right, -20.0), (right, 120.0), (left, 120.0)] {
+                self.board.touch_move(sample(x, y));
+            }
+            self.board.touch_up().unwrap();
         }
     }
 
@@ -277,26 +442,26 @@ mod tests {
     #[test]
     fn undo_and_redo_are_kept_after_reopening() {
         let whiteboard = Whiteboard::with_two_vertical_strokes();
-        let ids = whiteboard.board.stroke_ids();
+        let ids = whiteboard.ids();
         whiteboard.board.undo().unwrap();
         let whiteboard = whiteboard.reopened();
-        assert_eq!(whiteboard.board.stroke_ids(), ids[..1]);
+        assert_eq!(whiteboard.ids(), ids[..1]);
         whiteboard.drag(Tool::Eraser, sample(90.0, 50.0), sample(110.0, 50.0));
         whiteboard.board.undo().unwrap();
         whiteboard.board.redo().unwrap();
-        assert_eq!(whiteboard.reopened().board.stroke_ids().len(), 0);
+        assert_eq!(whiteboard.reopened().ids().len(), 0);
     }
 
     #[test]
     fn fast_eraser_drag_removes_strokes_between_samples_in_one_undo_step() {
         let whiteboard = Whiteboard::with_two_vertical_strokes();
-        let ids = whiteboard.board.stroke_ids();
+        let ids = whiteboard.ids();
         whiteboard.drag(Tool::Eraser, sample(0.0, 50.0), sample(300.0, 50.0));
-        assert_eq!(whiteboard.board.stroke_ids().len(), 0);
+        assert_eq!(whiteboard.ids().len(), 0);
         whiteboard.board.undo().unwrap();
-        assert_eq!(whiteboard.board.stroke_ids(), ids);
+        assert_eq!(whiteboard.ids(), ids);
         whiteboard.board.redo().unwrap();
-        assert_eq!(whiteboard.board.stroke_ids().len(), 0);
+        assert_eq!(whiteboard.ids().len(), 0);
     }
 
     #[test]
@@ -339,24 +504,28 @@ mod tests {
     #[test]
     fn cancelled_gestures_change_nothing() {
         let whiteboard = Whiteboard::with_two_vertical_strokes();
-        let ids = whiteboard.board.stroke_ids();
-        for tool in [Tool::Pen, Tool::Eraser] {
+        let ids = whiteboard.ids();
+        let starts = whiteboard.starts();
+        whiteboard.select_around(50.0, 250.0);
+        for tool in [Tool::Select, Tool::Pen, Tool::Eraser] {
             whiteboard.board.touch_down(tool, sample(100.0, 50.0));
+            whiteboard.board.touch_move(sample(100.0, 90.0));
             whiteboard.board.touch_cancel();
-            assert_eq!(whiteboard.board.stroke_ids(), ids);
+            assert_eq!(whiteboard.ids(), ids);
+            assert_eq!(whiteboard.starts(), starts);
         }
         whiteboard.board.undo().unwrap();
-        assert_eq!(whiteboard.board.stroke_ids(), ids[..1]);
+        assert_eq!(whiteboard.ids(), ids[..1]);
     }
 
     #[test]
     fn erasing_nothing_keeps_redo_available() {
         let whiteboard = Whiteboard::with_two_vertical_strokes();
-        let ids = whiteboard.board.stroke_ids();
+        let ids = whiteboard.ids();
         whiteboard.board.undo().unwrap();
         whiteboard.drag(Tool::Eraser, sample(500.0, 0.0), sample(500.0, 10.0));
         whiteboard.board.redo().unwrap();
-        assert_eq!(whiteboard.board.stroke_ids(), ids);
+        assert_eq!(whiteboard.ids(), ids);
     }
 
     #[test]
@@ -364,8 +533,52 @@ mod tests {
         let whiteboard = Whiteboard::with_two_vertical_strokes();
         whiteboard.board.undo().unwrap();
         whiteboard.drag(Tool::Pen, sample(0.0, 0.0), sample(10.0, 0.0));
-        let ids = whiteboard.board.stroke_ids();
+        let ids = whiteboard.ids();
         whiteboard.board.redo().unwrap();
-        assert_eq!(whiteboard.board.stroke_ids(), ids);
+        assert_eq!(whiteboard.ids(), ids);
+    }
+
+    #[test]
+    fn selected_ink_moves_as_one_undo_step_and_stays_there() {
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        whiteboard.select_around(50.0, 150.0);
+        whiteboard.drag(Tool::Select, sample(100.0, 50.0), sample(130.0, 90.0));
+        assert_eq!(whiteboard.starts(), [(130.0, 40.0), (200.0, 0.0)]);
+        whiteboard.drag(Tool::Select, sample(130.0, 90.0), sample(135.0, 90.0));
+        whiteboard.board.undo().unwrap();
+        assert_eq!(whiteboard.starts(), [(130.0, 40.0), (200.0, 0.0)]);
+        whiteboard.board.undo().unwrap();
+        assert_eq!(whiteboard.starts(), [(100.0, 0.0), (200.0, 0.0)]);
+        whiteboard.board.redo().unwrap();
+        assert_eq!(
+            whiteboard.reopened().starts(),
+            [(130.0, 40.0), (200.0, 0.0)]
+        );
+    }
+
+    #[test]
+    fn tapping_selects_one_stroke_and_tapping_elsewhere_lets_go() {
+        let whiteboard = Whiteboard::with_two_vertical_strokes();
+        let tap = |x| whiteboard.drag(Tool::Select, sample(x, 50.0), sample(x + 1.0, 50.0));
+        tap(203.0);
+        let corner = Position { x: 188.0, y: -12.0 };
+        assert_eq!(whiteboard.board.selection_line()[0], corner);
+        tap(400.0);
+        assert_eq!(whiteboard.board.selection_line(), []);
+        whiteboard.drag(Tool::Select, sample(200.0, 50.0), sample(250.0, 50.0));
+        assert_eq!(whiteboard.starts(), [(100.0, 0.0), (200.0, 0.0)]);
+    }
+
+    #[test]
+    fn ink_below_an_edited_line_follows_the_text_without_being_torn_apart() {
+        let whiteboard = Whiteboard::new();
+        whiteboard.drag(Tool::Pen, sample(0.0, 10.0), sample(50.0, 10.0));
+        whiteboard.drag(Tool::Pen, sample(0.0, 50.0), sample(0.0, 130.0));
+        whiteboard.drag(Tool::Pen, sample(0.0, 52.0), sample(40.0, 52.0));
+        whiteboard.board.move_ink_below(60.0, 25.0).unwrap();
+        let moved = [(0.0, 10.0), (0.0, 75.0), (0.0, 77.0)];
+        assert_eq!(whiteboard.starts(), moved);
+        whiteboard.board.undo().unwrap();
+        assert_eq!(whiteboard.reopened().starts(), moved[..2]);
     }
 }

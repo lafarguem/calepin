@@ -217,7 +217,6 @@ mod tests {
     use super::*;
     use crate::item_list::Row;
     use crate::markdown::MarkdownStyle;
-    use crate::sketch::new_sketch_insertion;
     use crate::{Position, Sample, Tool};
 
     fn open(folder: &TempDir) -> Notebook {
@@ -510,41 +509,39 @@ mod tests {
     }
 
     #[test]
-    fn a_sketch_keeps_its_drawing_until_its_note_is_deleted_forever() {
+    fn former_sketches_become_ink_over_empty_lines_until_deleted_forever() {
         let (_folder, notebook, _house) = with_house();
         let page = create(&notebook, ItemKind::Note, "Shelves", None);
         let note = notebook.open_note(&page.id).unwrap();
-        let insertion = new_sketch_insertion("", 0);
-        note.set_text(&format!("{}Oak", insertion.text)).unwrap();
-        assert_eq!(note.first_line(), "Oak");
-
-        let sketch = note.open_sketch(&insertion.sketch).unwrap();
-        let full_size = sketch.sketch_viewport(700.0);
-        assert_eq!(sketch.sketch_height(full_size, 0.0), 140.0);
-        assert_eq!(sketch.sketch_height(full_size, 200.0), 200.0);
+        note.set_text("🥚\n\u{F0001}\n\u{F0002}\nOak").unwrap();
         let at = |x: f32, y: f32| Sample {
             position: Position { x, y },
             time: Duration::ZERO,
         };
+        let sketch = Board::open(notebook.database.clone(), &format!("{}/\u{F0001}", page.id));
+        let sketch = sketch.unwrap();
         sketch.touch_down(Tool::Pen, at(10.0, 10.0));
-        sketch.touch_move(at(590.0, 400.0));
-        assert_eq!(sketch.sketch_height(full_size, 0.0), 450.0);
+        sketch.touch_move(at(90.0, 45.0));
         sketch.touch_up().unwrap();
 
-        let reopened = || {
-            let note = notebook.open_note(&page.id).unwrap();
-            note.open_sketch(&insertion.sketch).unwrap()
-        };
-        assert_eq!(reopened().sketch_viewport(700.0), full_size);
-        assert_eq!(reopened().sketch_height(full_size, 0.0), 450.0);
-        let narrow = reopened().sketch_viewport(300.0);
-        assert!((0.45..0.51).contains(&narrow.scale));
-        assert!(reopened().sketch_height(narrow, 0.0) < 260.0);
+        let converted = note.text_with_empty_lines_for_sketches(20.0).unwrap();
+        assert_eq!(converted.text, "🥚\n\n\n\nOak");
+        assert_eq!(converted.sketches.len(), 1);
+        assert_eq!(converted.sketches[0].start_utf16, 3);
+        let ink = note.open_ink().unwrap();
+        note.adopt_sketch(&ink, &converted.sketches[0].id, 20.0)
+            .unwrap();
+        ink.undo().unwrap();
+        drop(ink);
 
+        let bottom = || {
+            let note = notebook.open_note(&page.id).unwrap();
+            note.open_ink().unwrap().bottom()
+        };
         notebook.move_to_recently_deleted(&page.id).unwrap();
-        assert!(!reopened().is_empty());
+        assert_eq!(bottom(), 65.0);
         notebook.delete_forever(&page.id).unwrap();
-        assert!(reopened().is_empty());
+        assert_eq!(bottom(), 0.0);
     }
 
     #[test]
@@ -587,7 +584,7 @@ mod tests {
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].item.name, "Whiteboard");
             let board = notebook.open_whiteboard(&rows[0].item.id).unwrap();
-            assert_eq!(board.stroke_ids().len(), 3);
+            assert_eq!(board.stroke_placements().len(), 3);
         }
     }
 }

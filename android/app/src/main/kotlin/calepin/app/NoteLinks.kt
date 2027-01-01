@@ -3,6 +3,9 @@ package calepin.app
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -21,7 +24,7 @@ class NoteLinks(
     private val openPage: (String) -> Unit,
     private val openUrl: (String) -> Unit,
 ) {
-    var textLayout: () -> TextLayoutResult? = { null }
+    var textLayout by mutableStateOf<() -> TextLayoutResult?>({ null })
     private var styledText = ""
     private var styledSpans = emptyList<MarkdownSpan>()
 

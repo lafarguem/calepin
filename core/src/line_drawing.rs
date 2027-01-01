@@ -13,6 +13,7 @@ pub enum ControlIcon {
     Plus,
     Pen,
     Eraser,
+    Select,
     Undo,
     Redo,
     Search,
@@ -44,6 +45,22 @@ const ERASER: IconLines = &[
     ],
     &[(8.0, 9.0), (15.0, 16.0)],
     &[(12.0, 19.0), (21.0, 19.0)],
+];
+const SELECT: IconLines = &[
+    &[
+        (8.0, 15.5),
+        (4.5, 13.0),
+        (4.0, 9.0),
+        (7.0, 5.5),
+        (12.0, 4.0),
+        (17.0, 5.5),
+        (20.0, 9.0),
+        (19.5, 13.0),
+        (15.5, 15.5),
+        (11.0, 16.0),
+        (8.0, 15.5),
+    ],
+    &[(8.0, 15.5), (9.5, 18.0), (7.0, 20.5)],
 ];
 const UNDO: IconLines = &[
     &[(9.0, 5.0), (4.0, 10.0), (9.0, 15.0)],
@@ -105,6 +122,7 @@ pub fn icon_lines_on_24_unit_grid(icon: ControlIcon) -> Vec<Polyline> {
         ControlIcon::Plus => PLUS,
         ControlIcon::Pen => PEN,
         ControlIcon::Eraser => ERASER,
+        ControlIcon::Select => SELECT,
         ControlIcon::Undo => UNDO,
         ControlIcon::Redo => REDO,
         ControlIcon::Search => SEARCH,

@@ -20,10 +20,8 @@ typealias Navigate = (before: Position, after: Position, zoom: Float) -> Unit
 suspend fun PointerInputScope.detectBoardGestures(
     state: BoardState,
     navigate: Navigate,
-    onPress: () -> Unit = {},
 ) = awaitEachGesture {
     val down = awaitFirstDown()
-    onPress()
     state.touchDown(toPosition(down.position), down.uptimeMillis)
     val secondFinger = drawUntilSecondFinger(state)
     if (secondFinger == null) {
@@ -31,28 +29,6 @@ suspend fun PointerInputScope.detectBoardGestures(
     } else {
         state.touchCancel()
         navigateUntilRelease(navigate, state::undo, secondFinger.uptimeMillis)
-    }
-}
-
-suspend fun PointerInputScope.detectTapOrNavigation(
-    tap: (Offset) -> Unit,
-    navigate: Navigate,
-    undo: () -> Unit,
-) = awaitEachGesture {
-    val down = awaitFirstDown()
-    var travelled = 0f
-    while (true) {
-        val changes = awaitPointerEvent().changes
-        travelled += changes.maxOf { it.positionChange().getDistance() }
-        val pressed = changes.filter { it.pressed }
-        if (pressed.isEmpty()) {
-            if (travelled < viewConfiguration.touchSlop) tap(down.position)
-            return@awaitEachGesture
-        }
-        if (pressed.size > 1) {
-            navigateUntilRelease(navigate, undo, pressed.last().uptimeMillis)
-            return@awaitEachGesture
-        }
     }
 }
 

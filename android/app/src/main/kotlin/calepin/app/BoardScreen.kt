@@ -40,35 +40,21 @@ fun BoardScreen(state: BoardState) {
                 .background(LocalColours.current.page)
                 .pointerInput(state) { detectBoardGestures(state, state::moveViewport) },
         )
-        BoardTools(
-            state.tool,
-            { state.tool = it },
-            state::undo,
-            state::redo,
+        Row(
             Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
-                .padding(bottom = 8.dp),
-        )
+                .padding(bottom = 8.dp)
+                .floating(CircleShape, LocalColours.current)
+                .padding(4.dp),
+        ) {
+            ToolButtons(state)
+        }
     }
 }
 
 @Composable
-private fun BoardTools(
-    tool: Tool,
-    choose: (Tool) -> Unit,
-    undo: () -> Unit,
-    redo: () -> Unit,
-    modifier: Modifier,
-) {
-    Row(modifier.floating(CircleShape, LocalColours.current).padding(4.dp)) {
-        ToolButtons(tool, choose, undo, redo)
-    }
-}
-
-@Composable
-fun PenBar(sketches: NoteSketches, turnPenOn: () -> Unit, modifier: Modifier) {
-    val isOn = sketches.isPenOn
+fun PenBar(ink: BoardState, isOn: Boolean, turn: (on: Boolean) -> Unit, modifier: Modifier) {
     val colours = LocalColours.current
     val barAlpha by animateFloatAsState(if (isOn) 1f else 0f)
     val icon by animateColorAsState(if (isOn) colours.page else colours.faint)
@@ -86,37 +72,30 @@ fun PenBar(sketches: NoteSketches, turnPenOn: () -> Unit, modifier: Modifier) {
                 enter = expandHorizontally(expandFrom = Alignment.Start) + fadeIn(),
                 exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + fadeOut(),
             ) {
-                Row {
-                    ToolButtons(
-                        sketches.tool,
-                        { sketches.tool = it },
-                        sketches::undo,
-                        sketches::redo,
-                    )
-                }
+                Row { ToolButtons(ink) }
             }
             ToolButton(
                 if (isOn) "Stop drawing" else "Draw",
                 ControlIcon.SKETCH,
                 icon,
                 background,
-                if (isOn) sketches::turnPenOff else turnPenOn,
-            )
+            ) { turn(!isOn) }
         }
     }
 }
 
 @Composable
-private fun ToolButtons(
-    tool: Tool,
-    choose: (Tool) -> Unit,
-    undo: () -> Unit,
-    redo: () -> Unit,
-) {
-    BoardTool("Pen", ControlIcon.PEN, tool == Tool.PEN) { choose(Tool.PEN) }
-    BoardTool("Eraser", ControlIcon.ERASER, tool == Tool.ERASER) { choose(Tool.ERASER) }
-    BoardTool("Undo", ControlIcon.UNDO, isActive = false, undo)
-    BoardTool("Redo", ControlIcon.REDO, isActive = false, redo)
+private fun ToolButtons(board: BoardState) {
+    val choices = listOf(
+        Triple("Pen", ControlIcon.PEN, Tool.PEN),
+        Triple("Eraser", ControlIcon.ERASER, Tool.ERASER),
+        Triple("Select", ControlIcon.SELECT, Tool.SELECT),
+    )
+    for ((label, icon, tool) in choices) {
+        BoardTool(label, icon, board.tool == tool) { board.choose(tool) }
+    }
+    BoardTool("Undo", ControlIcon.UNDO, isActive = false, board::undo)
+    BoardTool("Redo", ControlIcon.REDO, isActive = false, board::redo)
 }
 
 @Composable
@@ -138,7 +117,7 @@ private fun ToolButton(
 ) {
     Box(
         Modifier
-            .size(58.dp, 52.dp)
+            .size(50.dp, 52.dp)
             .clip(CircleShape)
             .background(background)
             .clickable(onClick = onClick)

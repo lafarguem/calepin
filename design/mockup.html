@@ -82,6 +82,7 @@ aside{position:relative;width:236px;flex:none;display:flex;flex-direction:column
 .whiteboard{flex:1;width:100%;min-height:0}
 .tools{position:absolute;left:50%;bottom:28px;translate:-50%;display:flex;gap:4px;padding:4px;border-radius:30px;background:var(--page);box-shadow:0 0 0 1px var(--line),0 4px 16px #0002}
 .tools span{display:grid;place-items:center;width:64px;height:52px;border-radius:26px}
+.phone .tools span{width:50px}
 .tools .active{background:var(--selected)}
 
 svg{display:block;fill:none;stroke:currentColor;stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round}
@@ -106,6 +107,7 @@ const controls = {
   sketch: 'M3 15L7 7L10 7L9 14L12 15L16 8L18 9L17 15L21 14',
   pen: 'M4 20L6 14L16 4L20 8L10 18zM13 7L17 11',
   eraser: 'M8 19L3 14L13 4L20 11L12 19zM8 9L15 16M12 19H21',
+  select: 'M8 15.5L4.5 13L4 9L7 5.5L12 4L17 5.5L20 9L19.5 13L15.5 15.5L11 16zM8 15.5L9.5 18L7 20.5',
   undo: 'M9 5L4 10L9 15M4 10H14L19 12V17L15 19H11',
   redo: 'M15 5L20 10L15 15M20 10H10L5 12V17L9 19H13',
   search: 'M4 10.5a6.5 6.5 0 1 0 13 0a6.5 6.5 0 1 0 -13 0M15.1 15.1L20 20',
@@ -150,7 +152,7 @@ const note = `
   <div class="add-sketch">${control('sketch')}</div>`
 const whiteboard = `
   <svg class="whiteboard" viewBox="0 40 360 560"><path d="${drawings.plan}${drawings.arrow}"/><text x="136" y="98">window</text><text x="152" y="306">table</text><text x="212" y="490">shelves here!</text></svg>
-  <div class="tools"><span class="active">${control('pen')}</span><span>${control('eraser')}</span><span>${control('undo')}</span><span>${control('redo')}</span></div>`
+  <div class="tools"><span class="active">${control('pen')}</span><span>${control('eraser')}</span><span>${control('select')}</span><span>${control('undo')}</span><span>${control('redo')}</span></div>`
 const phone = screen => `<div class="phone"><div class="status"><span>12:30</span><span>84%</span></div>${screen}<div class="gesture"></div></div>`
 const mac = (open, screen, overlay = '') => `<div class="mac"><aside><div class="lights"><i></i><i></i><i></i></div>${macList(open)}</aside><div class="content">${screen}</div>${overlay}</div>`
 const icon = '<img class="icon" src="icon.svg" alt="Calepin icon">'

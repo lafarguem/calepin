@@ -23,16 +23,52 @@ impl Bounds {
                 min: position,
                 max: position,
             })
-            .reduce(|a, b| Self {
-                min: Position {
-                    x: a.min.x.min(b.min.x),
-                    y: a.min.y.min(b.min.y),
-                },
-                max: Position {
-                    x: a.max.x.max(b.max.x),
-                    y: a.max.y.max(b.max.y),
-                },
-            })
+            .reduce(Self::union)
+    }
+
+    pub fn union(self, other: Self) -> Self {
+        Self {
+            min: Position {
+                x: self.min.x.min(other.min.x),
+                y: self.min.y.min(other.min.y),
+            },
+            max: Position {
+                x: self.max.x.max(other.max.x),
+                y: self.max.y.max(other.max.y),
+            },
+        }
+    }
+
+    pub fn expanded(self, margin: f32) -> Self {
+        Self {
+            min: self.min.moved(Position {
+                x: -margin,
+                y: -margin,
+            }),
+            max: self.max.moved(Position {
+                x: margin,
+                y: margin,
+            }),
+        }
+    }
+
+    pub fn contains(self, position: Position) -> bool {
+        (self.min.x..=self.max.x).contains(&position.x)
+            && (self.min.y..=self.max.y).contains(&position.y)
+    }
+
+    pub fn overlaps(self, other: Self) -> bool {
+        self.min.x <= other.max.x
+            && other.min.x <= self.max.x
+            && self.min.y <= other.max.y
+            && other.min.y <= self.max.y
+    }
+
+    pub fn closed_line(self) -> Vec<Position> {
+        let Self { min, max } = self;
+        let top_right = Position { x: max.x, y: min.y };
+        let bottom_left = Position { x: min.x, y: max.y };
+        vec![min, top_right, max, bottom_left, min]
     }
 }
 
@@ -51,6 +87,17 @@ impl Stroke {
         }
         outlines.push(pen.lift());
         outlines
+    }
+
+    pub fn move_by(&mut self, by: Position) {
+        for sample in std::iter::once(&mut self.first_sample).chain(&mut self.next_samples) {
+            sample.position = sample.position.moved(by);
+        }
+    }
+
+    pub fn is_mostly_inside(&self, polygon: &[Position]) -> bool {
+        let inside = self.positions().filter(|p| p.is_inside(polygon)).count();
+        inside * 2 > self.next_samples.len()
     }
 
     pub fn touches(&self, eraser: Segment) -> bool {

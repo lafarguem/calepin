@@ -2,46 +2,51 @@ import AppKit
 import CalepinCore
 
 final class BoardView: NSView {
-  var tool = Tool.pen
-  var onChange: () -> Void = {}
-  var onPress: () -> Void = {}
-  var onDraw: () -> Void = {}
-  var isDrawable = true {
+  var tool = Tool.pen {
     didSet {
-      fadeBorder()
-      window?.invalidateCursorRects(for: self)
-    }
-  }
-  var isChosen = false {
-    didSet {
-      if isChosen != oldValue {
-        fadeBorder()
+      if tool != oldValue {
+        clearSelection()
       }
     }
   }
-  private(set) var sketchHeight: CGFloat = 0
+  var onChange: () -> Void = {}
+  var isDrawable = true {
+    didSet {
+      clearSelection()
+      window?.invalidateCursorRects(for: self)
+    }
+  }
+  var topLeft = CGPoint.zero {
+    didSet {
+      show(Viewport(scale: 1, offset: Position(x: Float(topLeft.x), y: Float(topLeft.y))))
+    }
+  }
 
   private let board: Board
-  private let isSketch: Bool
+  private let isOverText: Bool
   private let paper = CALayer()
   private let content = CALayer()
   private let liveStroke = CAShapeLayer()
+  private let selection = CAShapeLayer()
   private var livePath = CGMutablePath()
   private var savedStrokes: [String: CAShapeLayer] = [:]
   private var viewport = viewportIdentity()
 
   override var isFlipped: Bool { true }
 
-  init(board: Board, isSketch: Bool = false) {
+  init(board: Board, isOverText: Bool = false) {
     self.board = board
-    self.isSketch = isSketch
+    self.isOverText = isOverText
     super.init(frame: .zero)
     paper.isGeometryFlipped = true
     content.anchorPoint = .zero
     content.addSublayer(liveStroke)
+    selection.fillColor = nil
+    content.addSublayer(selection)
     paper.addSublayer(content)
     layer = paper
     wantsLayer = true
+    show(viewport)
     showSavedStrokes()
     applyColors()
   }
@@ -62,43 +67,36 @@ final class BoardView: NSView {
 
   override func resetCursorRects() {
     if isDrawable {
-      addCursorRect(bounds, cursor: isSketch ? .crosshair : .arrow)
+      addCursorRect(bounds, cursor: isOverText ? .crosshair : .arrow)
     }
   }
 
-  var isEmpty: Bool { board.isEmpty() }
+  var bottom: CGFloat { CGFloat(board.bottom()) }
 
-  func settleSketch(width: CGFloat) {
-    show(board.sketchViewport(width: Float(width)))
-    sketchHeight = CGFloat(board.sketchHeight(viewport: viewport, minHeight: 0))
+  func adopt(_ sketch: FormerSketch, from note: Note, top: CGFloat) {
+    change { try note.adoptSketch(ink: board, sketchId: sketch.id, top: Float(top)) }
   }
 
-  private func growSketch() {
-    if isSketch {
-      sketchHeight = CGFloat(
-        board.sketchHeight(viewport: viewport, minHeight: Float(sketchHeight)))
-    }
+  func moveInk(below y: CGFloat, by distance: CGFloat) {
+    change { try board.moveInkBelow(y: Float(y), by: Float(distance)) }
   }
 
-  private func fadeBorder() {
-    let fade = CABasicAnimation(keyPath: "borderColor")
-    fade.fromValue = paper.presentation()?.borderColor ?? paper.borderColor
-    fade.duration = 0.25
-    applyColors()
-    paper.add(fade, forKey: "border")
+  private func clearSelection() {
+    board.clearSelection()
+    showSavedStrokes()
   }
 
   func undo() {
-    alertOnFailure(board.undo)
-    showSavedStrokes()
-    growSketch()
-    onChange()
+    change(board.undo)
   }
 
   func redo() {
-    alertOnFailure(board.redo)
+    change(board.redo)
+  }
+
+  private func change(_ change: () throws -> Void) {
+    alertOnFailure(change)
     showSavedStrokes()
-    growSketch()
     onChange()
   }
 
@@ -107,14 +105,11 @@ final class BoardView: NSView {
   }
 
   override func mouseDown(with event: NSEvent) {
-    onPress()
     show(board.touchDown(tool: tool, sample: sample(event)))
   }
 
   override func mouseDragged(with event: NSEvent) {
     show(board.touchMove(sample: sample(event)))
-    growSketch()
-    onDraw()
   }
 
   override func mouseUp(with event: NSEvent) {
@@ -125,7 +120,7 @@ final class BoardView: NSView {
   }
 
   override func scrollWheel(with event: NSEvent) {
-    guard !isSketch else { return super.scrollWheel(with: event) }
+    guard !isOverText else { return super.scrollWheel(with: event) }
     let focus = screenPosition(event)
     let moved = Position(
       x: focus.x + Float(event.scrollingDeltaX),
@@ -135,7 +130,7 @@ final class BoardView: NSView {
   }
 
   override func magnify(with event: NSEvent) {
-    guard !isSketch else { return super.magnify(with: event) }
+    guard !isOverText else { return super.magnify(with: event) }
     let focus = screenPosition(event)
     moveViewport(from: focus, to: focus, zoom: Float(1 + event.magnification))
   }
@@ -152,6 +147,8 @@ final class BoardView: NSView {
         CGAffineTransform(
           a: CGFloat(viewport.scale), b: 0, c: 0, d: CGFloat(viewport.scale),
           tx: CGFloat(viewport.offset.x), ty: CGFloat(viewport.offset.y)))
+      selection.lineWidth = 1.5 / CGFloat(viewport.scale)
+      selection.lineDashPattern = [5, 4].map { NSNumber(value: $0 / viewport.scale) }
     }
   }
 
@@ -162,40 +159,44 @@ final class BoardView: NSView {
   }
 
   private func showSavedStrokes() {
-    let ids = Set(board.strokeIds())
+    let placements = board.strokePlacements()
+    let ids = Set(placements.map(\.id))
     withoutAnimation {
       for (id, stroke) in savedStrokes where !ids.contains(id) {
         stroke.removeFromSuperlayer()
         savedStrokes[id] = nil
       }
-      for id in ids where savedStrokes[id] == nil {
-        let path = CGMutablePath()
-        path.add(board.strokeOutlines(id: id))
-        let stroke = CAShapeLayer()
-        stroke.path = path
-        stroke.fillColor = liveStroke.fillColor
-        content.addSublayer(stroke)
-        savedStrokes[id] = stroke
+      for placement in placements {
+        let stroke = savedStrokes[placement.id] ?? addStroke(placement.id)
+        stroke.position = CGPoint(placement.position)
       }
+      let line = CGMutablePath()
+      line.addLines(between: board.selectionLine().map(CGPoint.init))
+      selection.path = line
     }
+  }
+
+  private func addStroke(_ id: String) -> CAShapeLayer {
+    let path = CGMutablePath()
+    path.add(board.strokeOutlinesFromItsStart(id: id))
+    let stroke = CAShapeLayer()
+    stroke.path = path
+    stroke.fillColor = liveStroke.fillColor
+    content.insertSublayer(stroke, below: liveStroke)
+    savedStrokes[id] = stroke
+    return stroke
   }
 
   private func applyColors() {
     effectiveAppearance.performAsCurrentDrawingAppearance {
       withoutAnimation {
-        paper.backgroundColor = NSColor.page.cgColor
-        paper.borderColor = borderColor.cgColor
-        paper.borderWidth = isSketch ? 1 : 0
-        paper.cornerRadius = isSketch ? 7 : 0
+        paper.backgroundColor = isOverText ? nil : NSColor.page.cgColor
+        selection.strokeColor = NSColor.faint.cgColor
         for stroke in [liveStroke] + savedStrokes.values {
           stroke.fillColor = NSColor.ink.cgColor
         }
       }
     }
-  }
-
-  private var borderColor: NSColor {
-    if isChosen { .ink } else if isDrawable { .symbol } else { .clear }
   }
 
   private func sample(_ event: NSEvent) -> Sample {
@@ -214,9 +215,15 @@ final class BoardView: NSView {
 extension CGMutablePath {
   fileprivate func add(_ outlines: [Outline]) {
     for outline in outlines {
-      addLines(between: outline.vertices.map { CGPoint(x: CGFloat($0.x), y: CGFloat($0.y)) })
+      addLines(between: outline.vertices.map(CGPoint.init))
       closeSubpath()
     }
+  }
+}
+
+extension CGPoint {
+  fileprivate init(_ position: Position) {
+    self.init(x: CGFloat(position.x), y: CGFloat(position.y))
   }
 }
 

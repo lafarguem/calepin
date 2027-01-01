@@ -30,6 +30,34 @@ impl Position {
         (other.x - self.x).hypot(other.y - self.y)
     }
 
+    pub fn moved(self, by: Self) -> Self {
+        Self {
+            x: self.x + by.x,
+            y: self.y + by.y,
+        }
+    }
+
+    pub fn offset_from(self, start: Self) -> Self {
+        Self {
+            x: self.x - start.x,
+            y: self.y - start.y,
+        }
+    }
+
+    pub fn is_inside(self, polygon: &[Self]) -> bool {
+        let previous = polygon.iter().cycle().skip(polygon.len().saturating_sub(1));
+        polygon
+            .iter()
+            .zip(previous)
+            .filter(|(a, b)| {
+                (a.y > self.y) != (b.y > self.y)
+                    && self.x < lerp(a.x, b.x, (self.y - a.y) / (b.y - a.y))
+            })
+            .count()
+            % 2
+            == 1
+    }
+
     pub fn lerp(self, other: Self, ratio: f32) -> Self {
         Self {
             x: lerp(self.x, other.x, ratio),
