@@ -11,7 +11,7 @@ struct Dialog<Content: View>: View {
 
   var body: some View {
     ZStack {
-      Color.black.opacity(0.3)
+      Color.black.opacity(0.3).padding(-40)
       VStack(alignment: .leading, spacing: 16) {
         Text(title)
           .font(.instrumentSans(size: 16, weight: .semibold))
@@ -75,8 +75,14 @@ struct DeletionDialog: View {
 
   var body: some View {
     Dialog(
-      title: question, confirmLabel: "Delete", confirm: { state.delete(row.item) },
+      title: question, confirmLabel: "Delete", confirm: delete,
       cancel: { state.askedDeletion = nil }, content: {})
+  }
+
+  private func delete() {
+    if state.askedDeletion != nil {
+      state.delete(row.item)
+    }
   }
 }
 

@@ -33,18 +33,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private data class ShownScreen(val history: PageHistory?, val page: OpenedPage?)
+
 @Composable
 private fun NotebookScreen(state: NotebookState) {
     KeepSyncing(state)
     BackHandler(enabled = state.openedPage != null, onBack = state::close)
-    val history = state.history
-    if (history != null) {
-        HistoryScreen(history, state)
-    } else {
-        when (val page = state.openedPage) {
-            is OpenedPage.OfNote -> NoteScreen(page.name, page.note, state)
-            is OpenedPage.OfWhiteboard -> BoardScreen(page.board)
-            null -> PageList(state)
+    SlidingScreens(
+        ShownScreen(state.history, state.openedPage),
+        depth = { if (it.history == null && it.page == null) 0 else 1 },
+    ) { (history, page) ->
+        when {
+            history != null -> HistoryScreen(history, state)
+            page is OpenedPage.OfNote -> NoteScreen(page.name, page.note, state)
+            page is OpenedPage.OfWhiteboard -> BoardScreen(page.board)
+            else -> PageList(state)
         }
     }
     state.failure?.let { failure ->

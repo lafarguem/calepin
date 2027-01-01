@@ -15,10 +15,14 @@ struct NotePage: View {
       state: state, name: name, note: note, ink: ink, isEditable: isEditable, panels: panels
     )
     .overlay {
-      if let search = panels.linkSearch, !search.found.isEmpty {
-        LinkSuggestionsPanel(
-          search: search, draftFrame: panels.draftFrame, choose: panels.chooseLink)
+      let search = panels.linkSearch.flatMap { $0.found.isEmpty ? nil : $0 }
+      ZStack {
+        if let search {
+          LinkSuggestionsPanel(
+            search: search, draftFrame: panels.draftFrame, choose: panels.chooseLink)
+        }
       }
+      .animation(.gentle, value: search == nil)
     }
   }
 }

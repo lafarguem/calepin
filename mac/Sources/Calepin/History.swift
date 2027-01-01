@@ -35,10 +35,7 @@ struct VersionList: View {
       name: version.editedUntil.map(dateFormatter.string) ?? "Earlier",
       preview: version == history.versions.first ? .line("Current version") : nil
     )
-    .background(
-      Color(nsColor: version == history.version ? .selected : .clear),
-      in: RoundedRectangle(cornerRadius: 7)
-    )
+    .highlighted(version == history.version)
     .onTapGesture { state.showVersion(version) }
     .accessibilityElement(children: .combine)
     .accessibilityAddTraits(.isButton)

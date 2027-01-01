@@ -31,6 +31,7 @@ class RowDrag(private val state: NotebookState) {
 
     fun start(row: Row) {
         draggedId = row.item.id
+        distancePx = 0f
         destinations = if (row.item.isDeleted) emptyList() else state.destinations(row.item)
     }
 
@@ -44,7 +45,6 @@ class RowDrag(private val state: NotebookState) {
     fun stop() {
         draggedId = null
         destination = null
-        distancePx = 0f
     }
 }
 
