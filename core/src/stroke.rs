@@ -3,7 +3,7 @@ use std::mem;
 use std::time::Duration;
 
 use crate::geometry::{Outline, Position, Segment};
-use crate::pen::{MAX_RADIUS, Pen, Sample};
+use crate::pen::{Curve, MAX_RADIUS, Pen, Sample};
 
 const ERASER_RADIUS: f32 = 10.0;
 
@@ -100,6 +100,10 @@ impl Stroke {
         }
         outlines.push(pen.lift());
         outlines
+    }
+
+    pub fn curves(&self) -> Vec<Curve> {
+        Pen::curves(self.first_sample, &self.next_samples)
     }
 
     pub fn move_by(&mut self, by: Position) {

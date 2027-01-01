@@ -50,11 +50,14 @@ fun QuestionDialog(
     question: Question,
     state: NotebookState,
     ask: (Question) -> Unit,
+    export: () -> Unit,
     close: () -> Unit,
 ) {
     when (question) {
         is Question.Create -> ActionSheet(close) {
-            createActions(folderId = null, ask) + Action("Sync") { ask(Question.Sync) }
+            createActions(folderId = null, ask) +
+                Action("Sync") { ask(Question.Sync) } +
+                Action("Export as Markdown", export)
         }
         is Question.Sync -> SyncDialog(state, ask, close)
         is Question.TypedKey -> TextDialog(

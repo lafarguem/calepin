@@ -15,6 +15,29 @@ pub struct Sample {
     pub time: Duration,
 }
 
+pub struct Curve {
+    pub start: Disc,
+    pub control: Position,
+    pub end: Disc,
+}
+
+impl Curve {
+    fn nib_at(&self, ratio: f32) -> Disc {
+        let Self {
+            start,
+            control,
+            end,
+        } = self;
+        Disc {
+            center: start
+                .center
+                .lerp(*control, ratio)
+                .lerp(control.lerp(end.center, ratio), ratio),
+            radius: lerp(start.radius, end.radius, ratio),
+        }
+    }
+}
+
 pub struct Pen {
     nib: Disc,
     last_sample: Sample,
@@ -34,9 +57,36 @@ impl Pen {
     }
 
     pub fn advance(&mut self, sample: Sample) -> Vec<Outline> {
+        let Some(curve) = self.curve_to(sample) else {
+            return Vec::new();
+        };
+        (1..=CURVE_STEPS)
+            .map(|step| self.move_nib(curve.nib_at(f32::from(step) / f32::from(CURVE_STEPS))))
+            .collect()
+    }
+
+    pub fn curves(first: Sample, next: &[Sample]) -> Vec<Curve> {
+        let (mut pen, _) = Self::press(first);
+        let mut curves = Vec::new();
+        for sample in next {
+            if let Some(curve) = pen.curve_to(*sample) {
+                pen.nib = curve.end;
+                curves.push(curve);
+            }
+        }
+        let center = pen.last_sample.position;
+        curves.push(Curve {
+            start: pen.nib,
+            control: center,
+            end: Disc { center, ..pen.nib },
+        });
+        curves
+    }
+
+    fn curve_to(&mut self, sample: Sample) -> Option<Curve> {
         let distance = self.last_sample.position.distance(sample.position);
         if distance < MIN_SAMPLE_DISTANCE {
-            return Vec::new();
+            return None;
         }
         let elapsed = sample.time.saturating_sub(self.last_sample.time);
         let start = self.nib;
@@ -46,17 +96,11 @@ impl Pen {
             radius: lerp(start.radius, radius_at(distance, elapsed), RADIUS_EASING),
         };
         self.last_sample = sample;
-        (1..=CURVE_STEPS)
-            .map(|step| {
-                let ratio = f32::from(step) / f32::from(CURVE_STEPS);
-                let center = start
-                    .center
-                    .lerp(control, ratio)
-                    .lerp(control.lerp(end.center, ratio), ratio);
-                let radius = lerp(start.radius, end.radius, ratio);
-                self.move_nib(Disc { center, radius })
-            })
-            .collect()
+        Some(Curve {
+            start,
+            control,
+            end,
+        })
     }
 
     pub fn lift(mut self) -> Outline {

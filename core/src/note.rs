@@ -6,6 +6,7 @@ use crate::geometry::Position;
 use crate::markdown::first_line_without_symbols;
 use crate::sketch::{FormerSketch, TextWithFormerSketches, is_sketch};
 use crate::storage::{Database, SavedDocument, StorageError};
+use crate::stroke::{Bounds, Stroke};
 use crate::text_position::utf16_length;
 
 #[derive(uniffi::Object)]
@@ -90,6 +91,22 @@ impl Note {
 }
 
 impl Note {
+    pub fn text_and_drawings(&self) -> Result<(String, Vec<Stroke>), StorageError> {
+        let (sketches, text): (String, String) = self.text().chars().partition(|c| is_sketch(*c));
+        let mut strokes = self.open_ink()?.saved_strokes()?;
+        for sketch in sketches.chars() {
+            let bottom = Bounds::around(strokes.iter()).map_or(0.0, |drawn| drawn.max.y);
+            for mut stroke in self
+                .open_former_sketch(&sketch.to_string())?
+                .saved_strokes()?
+            {
+                stroke.move_by(Position { x: 0.0, y: bottom });
+                strokes.push(stroke);
+            }
+        }
+        Ok((text, strokes))
+    }
+
     fn open_former_sketch(&self, sketch_id: &str) -> Result<Board, StorageError> {
         Board::open(self.database.clone(), &format!("{}/{sketch_id}", self.id))
     }

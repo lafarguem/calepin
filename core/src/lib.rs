@@ -1,4 +1,5 @@
 mod board;
+mod export;
 mod geometry;
 mod history;
 mod index;
@@ -22,6 +23,7 @@ mod text_position;
 mod viewport;
 
 pub use board::{Board, StrokePlacement, Tool};
+pub use export::ExportedFile;
 pub use geometry::{Outline, Position};
 pub use history::PageVersion;
 pub use index::ItemKind;

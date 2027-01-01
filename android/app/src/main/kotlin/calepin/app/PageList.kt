@@ -45,6 +45,7 @@ fun PageList(state: NotebookState) {
     val isSearching by remember { derivedStateOf { query.text.isNotBlank() } }
     val search = remember(isSearching) { if (isSearching) state.newSearch() else null }
     BackHandler(enabled = isSearching) { query.clearText() }
+    val export = rememberExport(state)
     val ask = { asked: Question -> question = asked }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         if (search == null) {
@@ -84,7 +85,7 @@ fun PageList(state: NotebookState) {
             CreateButton { question = Question.Create }
         }
     }
-    question?.let { QuestionDialog(it, state, ask) { question = null } }
+    question?.let { QuestionDialog(it, state, ask, export) { question = null } }
 }
 
 private fun LazyListScope.itemRows(

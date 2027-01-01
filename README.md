@@ -2,7 +2,7 @@
 
 A small notebook for macOS and Android: type, sketch, and link whiteboards.
 
-Current state: named notes and whiteboards, saved on the device and synced, encrypted, between the Mac and the phone. Notes are Markdown, styled as you type.
+Current state: named notes and whiteboards, saved on the device and synced, encrypted, between the Mac and the phone. Notes are Markdown, styled as you type. Past versions of a page can be read and restored, and everything can be exported as Markdown files.
 
 | | Android | Mac |
 |---|---|---|
