@@ -62,7 +62,15 @@ impl Bounds {
             && (self.min.y..=self.max.y).contains(&position.y)
     }
 
-    pub fn overlaps(self, other: Self) -> bool {
+    pub fn middle_y(self) -> f32 {
+        f32::midpoint(self.min.y, self.max.y)
+    }
+
+    pub fn touches(self, other: Self) -> bool {
+        self.expanded(MAX_RADIUS * 2.0).overlaps(other)
+    }
+
+    fn overlaps(self, other: Self) -> bool {
         self.min.x <= other.max.x
             && other.min.x <= self.max.x
             && self.min.y <= other.max.y
@@ -77,7 +85,7 @@ impl Bounds {
     }
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Stroke {
     pub first_sample: Sample,
     pub next_samples: Vec<Sample>,
@@ -95,8 +103,12 @@ impl Stroke {
     }
 
     pub fn move_by(&mut self, by: Position) {
+        self.transform(|position| position.moved(by));
+    }
+
+    pub fn transform(&mut self, transformed: impl Fn(Position) -> Position) {
         for sample in std::iter::once(&mut self.first_sample).chain(&mut self.next_samples) {
-            sample.position = sample.position.moved(by);
+            sample.position = transformed(sample.position);
         }
     }
 

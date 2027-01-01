@@ -2,6 +2,8 @@ import CalepinCore
 import SwiftUI
 
 struct NotebookView: View {
+  static let narrowestPageWidth: CGFloat = 660
+
   let state: NotebookState
 
   var body: some View {
@@ -27,7 +29,7 @@ struct NotebookView: View {
       }
     }
     .ignoresSafeArea()
-    .frame(minWidth: 896, minHeight: 400)
+    .frame(minWidth: Sidebar.width + Self.narrowestPageWidth, minHeight: 400)
     .navigationTitle(state.selectedPage?.name ?? "Calepin")
   }
 

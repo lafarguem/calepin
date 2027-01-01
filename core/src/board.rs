@@ -1,14 +1,16 @@
 use std::collections::BTreeSet;
 use std::mem;
 
+use loro::LoroDoc;
 use parking_lot::Mutex;
 
 use crate::geometry::{Outline, Position, Segment};
 use crate::line_drawing::{Polyline, picture};
-use crate::pen::{MAX_RADIUS, Pen, Sample};
+use crate::pen::{Pen, Sample};
 use crate::storage::{Database, StorageError};
 use crate::stroke::{Bounds, Stroke, Strokes};
 use crate::stroke_storage::StrokeStorage;
+use crate::text_layout::{Anchor, LaidOutText, TextLayout};
 
 const SELECTION_MARGIN: f32 = 12.0;
 const TAP_RADIUS: f32 = 6.0;
@@ -36,6 +38,8 @@ struct State {
     strokes: Strokes,
     gesture: Option<Gesture>,
     selected_ids: BTreeSet<String>,
+    text: Option<LaidOutText>,
+    layout_after_gesture: Option<TextLayout>,
 }
 
 enum Gesture {
@@ -53,10 +57,22 @@ impl Board {
             storage,
             gesture: None,
             selected_ids: BTreeSet::new(),
+            text: None,
+            layout_after_gesture: None,
         };
         Ok(Self {
             state: Mutex::new(state),
         })
+    }
+
+    pub fn open_over_text(
+        database: Database,
+        id: &str,
+        text: LoroDoc,
+    ) -> Result<Self, StorageError> {
+        let board = Self::open(database, id)?;
+        board.state.lock().text = Some(LaidOutText::new(text));
+        Ok(board)
     }
 
     pub fn adopt_strokes(&self, other: &Self, by: Position) -> Result<(), StorageError> {
@@ -104,8 +120,8 @@ impl Board {
         Bounds::around(self.state.lock().strokes.values()).map_or(0.0, |drawn| drawn.max.y)
     }
 
-    pub fn move_ink_below(&self, y: f32, by: f32) -> Result<(), StorageError> {
-        self.state.lock().move_ink_below(y, by)
+    pub fn lay_out_text(&self, layout: TextLayout) -> Result<(), StorageError> {
+        self.state.lock().lay_out_text(layout)
     }
 
     pub fn clear_selection(&self) {
@@ -225,18 +241,115 @@ impl State {
     fn touch_up(&mut self) -> Result<(), StorageError> {
         match self.gesture.take() {
             Some(Gesture::Drawing { stroke, .. }) => {
-                let id = self.storage.add(&stroke)?;
-                self.strokes.insert(id, stroke);
+                self.add(stroke)?;
             }
             Some(Gesture::Erasing { erased, .. }) => self.storage.remove(erased.keys())?,
             Some(Gesture::Looping { line }) => self.select(&line),
             Some(Gesture::Moving { start, position }) if position != start => {
-                let by = position.offset_from(start);
-                self.storage.move_by(self.selected_ids.iter(), by)?;
+                self.save_moved_selection(position.offset_from(start))?;
             }
             Some(Gesture::Moving { .. }) | None => {}
         }
-        self.storage.save()
+        self.storage.save()?;
+        self.finish_layout()
+    }
+
+    fn add(&mut self, mut stroke: Stroke) -> Result<(), StorageError> {
+        let shown = stroke.clone();
+        let anchor = self.anchor_for(&stroke);
+        if let Some(text) = &self.text {
+            let transform = text.transform(anchor.as_ref());
+            stroke.transform(|position| transform.saved(position));
+        }
+        let id = self.storage.add(&stroke)?;
+        if let Some(anchor) = anchor {
+            self.storage.set_anchor(&id, &anchor)?;
+        }
+        self.strokes.insert(id, shown);
+        Ok(())
+    }
+
+    fn anchor_for(&self, stroke: &Stroke) -> Option<Anchor> {
+        let bounds = Bounds::around(std::iter::once(stroke))?;
+        let drawn_over = self.strokes.iter().rev().find(|(_, other)| {
+            Bounds::around(std::iter::once(*other)).is_some_and(|other| other.touches(bounds))
+        });
+        let shared = drawn_over.and_then(|(id, _)| self.storage.anchor(id));
+        shared.or_else(|| self.text.as_ref()?.anchor(bounds))
+    }
+
+    fn save_moved_selection(&mut self, by: Position) -> Result<(), StorageError> {
+        let Some(text) = &self.text else {
+            for id in &self.selected_ids {
+                self.storage.move_by(id, by)?;
+            }
+            return Ok(());
+        };
+        let selected = self
+            .selected_ids
+            .iter()
+            .filter_map(|id| Some((id, self.strokes.get(id)?)));
+        let bounds = Bounds::around(selected.clone().map(|(_, stroke)| stroke));
+        let anchor = bounds.and_then(|bounds| text.anchor(bounds));
+        for (id, stroke) in selected {
+            let end = stroke.first_sample.position;
+            let before = self.storage.anchor(id);
+            let mut after = anchor.clone();
+            if let (Some(after), Some(before)) = (&mut after, &before) {
+                after.drawn_width = before.drawn_width;
+            }
+            let saved_start = text.transform(before.as_ref()).saved(end.offset_from(by));
+            let saved_end = text.transform(after.as_ref()).saved(end);
+            self.storage
+                .move_by(id, saved_end.offset_from(saved_start))?;
+            if let Some(after) = after {
+                self.storage.set_anchor(id, &after)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn lay_out_text(&mut self, layout: TextLayout) -> Result<(), StorageError> {
+        self.layout_after_gesture = Some(layout);
+        if self.gesture.is_none() {
+            self.finish_layout()?;
+        }
+        Ok(())
+    }
+
+    fn finish_layout(&mut self) -> Result<(), StorageError> {
+        if let (Some(text), Some(layout)) = (&mut self.text, self.layout_after_gesture.take()) {
+            text.lay_out(layout);
+            self.anchor_loose_ink()?;
+            self.show_saved_strokes()?;
+        }
+        Ok(())
+    }
+
+    fn anchor_loose_ink(&mut self) -> Result<(), StorageError> {
+        let mut loose = self.storage.strokes()?;
+        loose.retain(|id, _| self.storage.anchor(id).is_none());
+        for (bounds, ids) in drawings(&loose) {
+            let anchor = self.text.as_ref().and_then(|text| text.anchor(bounds));
+            if let Some(anchor) = anchor {
+                for id in ids {
+                    self.storage.set_anchor(&id, &anchor)?;
+                }
+            }
+        }
+        self.storage.save_outside_undo()
+    }
+
+    fn show_saved_strokes(&mut self) -> Result<(), StorageError> {
+        self.strokes = self.storage.strokes()?;
+        if let Some(text) = &self.text {
+            for (id, stroke) in &mut self.strokes {
+                let anchor = self.storage.anchor(id);
+                let transform = text.transform(anchor.as_ref());
+                stroke.transform(|position| transform.shown(position));
+            }
+        }
+        Ok(())
     }
 
     fn touch_cancel(&mut self) {
@@ -289,30 +402,13 @@ impl State {
         }
     }
 
-    fn move_ink_below(&mut self, y: f32, by: f32) -> Result<(), StorageError> {
-        let by = Position { x: 0.0, y: by };
-        let mut moved_ids = Vec::new();
-        for (bounds, ids) in drawings(&self.strokes) {
-            if f32::midpoint(bounds.min.y, bounds.max.y) >= y {
-                moved_ids.extend(ids);
-            }
-        }
-        for id in &moved_ids {
-            if let Some(stroke) = self.strokes.get_mut(id) {
-                stroke.move_by(by);
-            }
-        }
-        self.storage.move_by(moved_ids.iter(), by)?;
-        self.storage.save_outside_undo()
-    }
-
     fn travel(
         &mut self,
         step: fn(&mut StrokeStorage) -> Result<(), StorageError>,
     ) -> Result<(), StorageError> {
         self.touch_cancel();
         step(&mut self.storage)?;
-        self.strokes = self.storage.strokes()?;
+        self.show_saved_strokes()?;
         self.storage.save()
     }
 }
@@ -324,10 +420,7 @@ fn drawings(strokes: &Strokes) -> Vec<(Bounds, Vec<String>)> {
             continue;
         };
         let mut ids = vec![id.clone()];
-        while let Some(index) = drawings
-            .iter()
-            .position(|(other, _)| other.expanded(MAX_RADIUS * 2.0).overlaps(bounds))
-        {
+        while let Some(index) = drawings.iter().position(|(other, _)| other.touches(bounds)) {
             let (other, other_ids) = drawings.swap_remove(index);
             bounds = bounds.union(other);
             ids.extend(other_ids);
@@ -575,18 +668,5 @@ mod tests {
         assert!(!whiteboard.board.can_grab_selection(corner));
         whiteboard.drag(Tool::Select, sample(200.0, 50.0), sample(250.0, 50.0));
         assert_eq!(whiteboard.starts(), [(100.0, 0.0), (200.0, 0.0)]);
-    }
-
-    #[test]
-    fn ink_below_an_edited_line_follows_the_text_without_being_torn_apart() {
-        let whiteboard = Whiteboard::new();
-        whiteboard.drag(Tool::Pen, sample(0.0, 10.0), sample(50.0, 10.0));
-        whiteboard.drag(Tool::Pen, sample(0.0, 50.0), sample(0.0, 130.0));
-        whiteboard.drag(Tool::Pen, sample(0.0, 52.0), sample(40.0, 52.0));
-        whiteboard.board.move_ink_below(60.0, 25.0).unwrap();
-        let moved = [(0.0, 10.0), (0.0, 75.0), (0.0, 77.0)];
-        assert_eq!(whiteboard.starts(), moved);
-        whiteboard.board.undo().unwrap();
-        assert_eq!(whiteboard.reopened().starts(), moved[..2]);
     }
 }

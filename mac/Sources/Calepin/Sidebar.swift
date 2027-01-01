@@ -2,6 +2,8 @@ import CalepinCore
 import SwiftUI
 
 struct Sidebar: View {
+  static let width: CGFloat = 236
+
   let state: NotebookState
   @FocusState private var isListFocused: Bool
 
@@ -34,7 +36,7 @@ struct Sidebar: View {
       .padding(EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16))
     }
     .padding(.top, 48)
-    .frame(width: 236)
+    .frame(width: Self.width)
     .background(Color(nsColor: .side))
     .overlay(alignment: .topTrailing) {
       Button(action: state.startSearch) {

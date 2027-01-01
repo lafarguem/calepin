@@ -62,8 +62,8 @@ Both backgrounds have slightly rounded corners and must stay obvious in dark mod
 - A note shows its name, then its text. Ink can go anywhere on the page: over the text, in the margins, below the last line. It never changes the layout of the text.
 - A faint scribble at the bottom right switches the pen on and off. With the pen off, a finger or click only scrolls and types. With the pen on, one finger only draws; on Android two fingers scroll the note and a two-finger tap undoes.
 - While the pen is on, the scribble is page on ink and ends the bar of whiteboard tools. It widens into the bar and back in about a third of a second.
-- When lines are added or removed, ink below them moves with the text. Ink below the last line stays, so text can be written under it.
-- On the Mac the text of a note has a fixed width, so resizing the window never separates ink from its text.
+- Ink belongs to the line it was drawn by, or to the last line when drawn below it, and stays beside that line when text is added above it or wraps differently. Ink drawn on a wider screen shrinks to fit.
+- On the Mac the text of a note has a fixed width.
 - The caret is as tall as the letters.
 - Whiteboard tools float at the bottom centre in a rounded bar: pen, eraser, select, undo, redo, as thin line icons. The active tool has the selected colour behind it.
 - Select: drawing a loop around ink, or tapping a stroke, selects it. A dashed faint box shows the selection, and dragging it moves the ink. Tapping elsewhere or changing tool lets go.
